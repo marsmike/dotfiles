@@ -74,6 +74,14 @@ SUBAGENT_MODEL='claude-sonnet-5-5'
 SONNET='claude-sonnet-5-5'
 HAIKU='claude-haiku-5-5'
 
+# Idle compaction (Mike, 2026-12-03): a long conversation left idle is compacted, so the next
+# message sends a summary instead of rewriting the whole context to the cache at twice the input
+# price. It is on by default; pinned here so no other settings file switches it off, and the
+# size it applies from is lowered from the default 200K tokens to the minimum, 100K.
+# Measured on the Mac's transcripts (8 Nov-3 Dec 2026): rebuilds after a pause of over an hour
+# were about 2% of the bill. Needs Claude Code 2.1.290 or later; older builds ignore both.
+IDLE_COMPACT_MIN_TOKENS='100000'
+
 PERMISSION_MODE="$(tr -d '[:space:]' 2>/dev/null < "$HOME/.config/claude-permission-mode" || true)"
 case "$PERMISSION_MODE" in
   '') PERMISSION_MODE='bypassPermissions' ;;
@@ -84,7 +92,7 @@ case "$PERMISSION_MODE" in
     ;;
 esac
 
-echo "$EXISTING" | jq --argjson sl "$STATUSLINE" --argjson guard "$GUARD" --argjson sguard "$SCALABLE_GUARD" --arg model "$MODEL" --arg advisor "$ADVISOR" --arg sub "$SUBAGENT_MODEL" --arg sonnet "$SONNET" --arg haiku "$HAIKU" --arg mode "$PERMISSION_MODE" '
+echo "$EXISTING" | jq --argjson sl "$STATUSLINE" --argjson guard "$GUARD" --argjson sguard "$SCALABLE_GUARD" --arg model "$MODEL" --arg advisor "$ADVISOR" --arg sub "$SUBAGENT_MODEL" --arg sonnet "$SONNET" --arg haiku "$HAIKU" --arg mode "$PERMISSION_MODE" --arg idlemin "$IDLE_COMPACT_MIN_TOKENS" '
     .statusLine = $sl
   | .model = $model
   | .advisorModel = $advisor
@@ -92,6 +100,8 @@ echo "$EXISTING" | jq --argjson sl "$STATUSLINE" --argjson guard "$GUARD" --argj
   | .env.ANTHROPIC_DEFAULT_SONNET_MODEL = $sonnet
   | .env.ANTHROPIC_DEFAULT_HAIKU_MODEL = $haiku
   | .modelSettings["claude-opus-5-5"].effortLevel = "high"
+  | .idleCompaction = true
+  | .env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = $idlemin
   | .permissions.defaultMode = $mode
   | if $mode == "bypassPermissions"
     then .skipDangerousModePermissionPrompt = true
