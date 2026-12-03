@@ -82,6 +82,13 @@ HAIKU='claude-haiku-5-5'
 # were about 2% of the bill. Needs Claude Code 2.1.290 or later; older builds ignore both.
 IDLE_COMPACT_MIN_TOKENS='100000'
 
+# Auto-compact window (Mike, 2026-12-03): compact at 400K tokens on every model, not only where
+# /autocompact was typed (that command saves the window for the current model alone, under
+# modelSettings, and such an entry still wins for its model). Every turn resends the whole
+# context: on the Mac's transcripts (8 Nov-3 Dec 2026) more than half the cache-read cost came
+# from turns above 400K tokens.
+AUTO_COMPACT_WINDOW=400000
+
 PERMISSION_MODE="$(tr -d '[:space:]' 2>/dev/null < "$HOME/.config/claude-permission-mode" || true)"
 case "$PERMISSION_MODE" in
   '') PERMISSION_MODE='bypassPermissions' ;;
@@ -92,7 +99,7 @@ case "$PERMISSION_MODE" in
     ;;
 esac
 
-echo "$EXISTING" | jq --argjson sl "$STATUSLINE" --argjson guard "$GUARD" --argjson sguard "$SCALABLE_GUARD" --arg model "$MODEL" --arg advisor "$ADVISOR" --arg sub "$SUBAGENT_MODEL" --arg sonnet "$SONNET" --arg haiku "$HAIKU" --arg mode "$PERMISSION_MODE" --arg idlemin "$IDLE_COMPACT_MIN_TOKENS" '
+echo "$EXISTING" | jq --argjson sl "$STATUSLINE" --argjson guard "$GUARD" --argjson sguard "$SCALABLE_GUARD" --arg model "$MODEL" --arg advisor "$ADVISOR" --arg sub "$SUBAGENT_MODEL" --arg sonnet "$SONNET" --arg haiku "$HAIKU" --arg mode "$PERMISSION_MODE" --arg idlemin "$IDLE_COMPACT_MIN_TOKENS" --argjson window "$AUTO_COMPACT_WINDOW" '
     .statusLine = $sl
   | .model = $model
   | .advisorModel = $advisor
@@ -100,6 +107,7 @@ echo "$EXISTING" | jq --argjson sl "$STATUSLINE" --argjson guard "$GUARD" --argj
   | .env.ANTHROPIC_DEFAULT_SONNET_MODEL = $sonnet
   | .env.ANTHROPIC_DEFAULT_HAIKU_MODEL = $haiku
   | .modelSettings["claude-opus-5-5"].effortLevel = "high"
+  | .autoCompactWindow = $window
   | .idleCompaction = true
   | .env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = $idlemin
   | .permissions.defaultMode = $mode
