@@ -319,8 +319,16 @@ alias cxa='codex -p astra'                             # gpt-6-astra high — ha
 alias cxf='codex -p sol-fast'                          # gpt-6-sol, priority tier
 alias cxl='codex -p luna'                              # gpt-6-luna low — cheap/quick
 
-# Antigravity — Google account login (browser on first run)
-alias ag='agy'
+# Antigravity — Google account login (browser on first run).
+# `ag` is the yolo launcher: --dangerously-skip-permissions, unless the machine
+# opts out through ~/.config/claude-permission-mode (same switch as cc/cco/ccf).
+# Bare `agy` still asks. The flag is accepted in front of subcommands (agy 1.5.22).
+unalias ag 2>/dev/null
+function ag() {
+  local -a reply
+  _claude_perm_flags
+  agy "${reply[@]}" "$@"
+}
 
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
@@ -403,7 +411,7 @@ Codex (ChatGPT login; any profile: codex -p <name>):
   cxl   gpt-6-luna low     - cheap/quick
 
 Antigravity:
-  ag    agy                - Google account
+  ag    agy, yolo          - Google account; skips permission prompts (bare agy asks)
 
 agents / ai            -> the short card shown at shell start
 EOF
@@ -418,7 +426,7 @@ function agents() {
     '109|opencode|oc glm-5.3 · ock kimi-k3 · ocf glm-5.3-flash · ocd ds-v4.1-flash · oclm local'
     '150|pi      |p local splash · pk kimi-k3 · pg glm-5.3'
     '250|codex   |cx sol · cxa astra · cxf sol-fast · cxl luna'
-    '75|agy     |ag antigravity'
+    '75|agy     |ag antigravity yolo'
   )
   local row color name items item
   for row in "${rows[@]}"; do
@@ -431,7 +439,7 @@ function agents() {
     done
     print -P "  %B%F{${color}}${name}%f%b  ${line%  }"
   done
-  print -P "  %F{244}cc*: skip perms, -wt worktree · %F{109}aihelp%F{244} for more · CC_HINT_QUIET=1 hides%f"
+  print -P "  %F{244}cc*, ag: skip perms · cc* -wt worktree · %F{109}aihelp%F{244} for more · CC_HINT_QUIET=1 hides%f"
 }
 alias ai='agents'
 
