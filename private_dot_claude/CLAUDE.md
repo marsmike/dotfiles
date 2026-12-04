@@ -1,5 +1,3 @@
-@RTK.md
-
 # Router
 
 This file routes; it does not answer. Content lives in `~/.claude/nodes/`.
