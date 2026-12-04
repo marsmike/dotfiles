@@ -19,7 +19,6 @@ midi-control
 mpc-sample
 music-lab
 musicfreak
-raise-merch
 setup
 synthlab
 vst-scanner
