@@ -10,7 +10,9 @@
 #
 # chezmoi reruns this script whenever its contents change, so adding or
 # removing a package below is enough to trigger a reinstall on next apply.
-# Packages already installed are bumped to latest on each run (`bun update -g`).
+# Packages already installed are bumped to latest on each run. `bun add -g pkg@latest`,
+# not `bun update -g`: update keeps the saved semver range and never crosses a
+# major version (pi sat on 0.87 while 1.x was out).
 #
 # packages: ccstatusline ccusage @earendil-works/pi-coding-agent
 
@@ -30,7 +32,7 @@ for entry in $PACKAGES; do
     # Check the binary rather than the package dir: a half-removed install
     # can leave node_modules behind without a working executable.
     if [ -x "$HOME/.bun/bin/$bin" ]; then
-        bun update -g "$pkg" >/dev/null 2>&1 \
+        bun add -g "$pkg@latest" >/dev/null 2>&1 \
             || echo "install-bun-globals: FAILED to update $pkg" >&2
         continue
     fi
