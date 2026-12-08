@@ -1,0 +1,13 @@
+# local: Qwen4-35B-A3B on the F3A homelab llama-swap (Responses API), no OpenAI account used
+model = "qwen4-35b-a3b"
+model_provider = "f3a"
+model_reasoning_effort = "medium"
+model_context_window = 262144
+
+[model_providers.f3a]
+name = "F3A llama-swap"
+base_url = "http://f3a.home:8080/v1"
+wire_api = "responses"
+# Model swaps and long prefills on the homelab GPU can take minutes.
+stream_idle_timeout_ms = 1800000
+request_max_retries = 1

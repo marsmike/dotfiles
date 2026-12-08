@@ -318,6 +318,7 @@ alias cx='codex'                                       # gpt-6-sol medium — wo
 alias cxa='codex -p astra'                             # gpt-6-astra high — hard problems
 alias cxf='codex -p sol-fast'                          # gpt-6-sol, priority tier
 alias cxl='codex -p luna'                              # gpt-6-luna low — cheap/quick
+alias cxlmf3a='codex -p qwen4-f3a'                     # local Qwen4-35B-A3B on the F3A (no OpenAI account)
 
 # Antigravity — Google account login (browser on first run).
 # `ag` is the yolo launcher: --dangerously-skip-permissions, unless the machine
@@ -407,6 +408,7 @@ Codex (ChatGPT login; any profile: codex -p <name>):
   cxa   gpt-6-astra high   - hard problems  (also: astra-max, astra-medium, astra-fast, sol-high)
   cxf   gpt-6-sol fast     - priority tier
   cxl   gpt-6-luna low     - cheap/quick
+  cxlmf3a qwen4-35b-a3b    - local, F3A homelab llama-swap @ f3a.home:8080
 
 Antigravity:
   ag    agy, yolo          - Google account; skips permission prompts (bare agy asks)
@@ -423,7 +425,7 @@ function agents() {
     '173|claude  |cc sonnet-5.5 · cco opus-5.5 · ccf fable-5.2 · cch haiku · cclm local'
     '109|opencode|oc glm-5.3 · ock kimi-k3 · ocf glm-5.3-flash · ocd ds-v4.1-flash · oclm local'
     '150|pi      |p local splash · pk kimi-k3 · pg glm-5.3'
-    '250|codex   |cx sol · cxa astra · cxf sol-fast · cxl luna'
+    '250|codex   |cx sol · cxa astra · cxf sol-fast · cxl luna · cxlmf3a local'
     '75|agy     |ag antigravity yolo'
   )
   local row color name items item
