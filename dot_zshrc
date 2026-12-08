@@ -313,8 +313,8 @@ alias p='pi'                                           # Qwen 3.8 27B splash, lo
 alias pk='pi --model ollama/kimi-k3:cloud'             # Kimi K3 via Ollama cloud
 alias pg='pi --model ollama/glm-5.3:cloud'             # GLM 5.3 via Ollama cloud
 
-# Codex — ChatGPT login; profiles are ~/.codex/<name>.config.toml (codex -p <name>)
-alias cx='codex'                                       # gpt-6-sol medium — workhorse
+# Codex — ChatGPT login (Go plan: Luna models only; cxa/cxf need Plus/Pro); profiles are ~/.codex/<name>.config.toml
+alias cx='codex'                                       # gpt-6-luna medium — default on the Go plan
 alias cxa='codex -p astra'                             # gpt-6-astra high — hard problems
 alias cxf='codex -p sol-fast'                          # gpt-6-sol, priority tier
 alias cxl='codex -p luna'                              # gpt-6-luna low — cheap/quick
@@ -403,10 +403,10 @@ Pi:
   pk    kimi-k3            - Ollama cloud
   pg    glm-5.3            - Ollama cloud
 
-Codex (ChatGPT login; any profile: codex -p <name>):
-  cx    gpt-6-sol medium   - workhorse
-  cxa   gpt-6-astra high   - hard problems  (also: astra-max, astra-medium, astra-fast, sol-high)
-  cxf   gpt-6-sol fast     - priority tier
+Codex (ChatGPT Go login: Luna only; * needs Plus/Pro; any profile: codex -p <name>):
+  cx    gpt-6-luna medium  - default
+  cxa   gpt-6-astra high * - hard problems  (also: astra-max, astra-medium, astra-fast, sol-high)
+  cxf   gpt-6-sol fast   * - priority tier
   cxl   gpt-6-luna low     - cheap/quick
   cxlmf3a qwen4-35b-a3b    - local, F3A homelab llama-swap @ f3a.home:8080
 
@@ -425,7 +425,7 @@ function agents() {
     '173|claude  |cc sonnet-5.5 · cco opus-5.5 · ccf fable-5.2 · cch haiku · cclm local'
     '109|opencode|oc glm-5.3 · ock kimi-k3 · ocf glm-5.3-flash · ocd ds-v4.1-flash · oclm local'
     '150|pi      |p local splash · pk kimi-k3 · pg glm-5.3'
-    '250|codex   |cx sol · cxa astra · cxf sol-fast · cxl luna · cxlmf3a local'
+    '250|codex   |cx luna · cxa astra · cxf sol-fast · cxl luna · cxlmf3a local'
     '75|agy     |ag antigravity yolo'
   )
   local row color name items item

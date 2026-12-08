@@ -8,9 +8,11 @@
 import re
 import sys
 
+# ChatGPT Go plan (2026-12): only the Luna models are available to Codex.
+# Sol/Astra need a bigger plan; switch back to "gpt-6.1-sol" / "xhigh" after an upgrade.
 MANAGED = {
-    "model": '"gpt-6.1-sol"',
-    "model_reasoning_effort": '"xhigh"',
+    "model": '"gpt-6-luna"',
+    "model_reasoning_effort": '"medium"',
     "plan_mode_reasoning_effort": '"high"',
     "check_for_update_on_startup": "true",
 }
