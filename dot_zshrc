@@ -466,11 +466,11 @@ fi
 export HF_HOME="$HOME/models/huggingface"
 
 # Added by LM Studio CLI (lms)
-export PATH="$PATH:/Users/mike/.lmstudio/bin"
+export PATH="$PATH:$HOME/.lmstudio/bin"
 # End of LM Studio CLI section
 
 # Added by Devin
-export PATH="/Users/mike/.codeium/windsurf/bin:$PATH"
+export PATH="$HOME/.codeium/windsurf/bin:$PATH"
 
 # Machine-local, unversioned additions (e.g. internal aliases)
 [ -f ~/.zshrc.local ] && source ~/.zshrc.local

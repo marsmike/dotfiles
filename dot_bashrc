@@ -148,5 +148,5 @@ if [ -n "$BASH_VERSION" ] && [ -z "$ZSH_VERSION" ] && command -v zsh &>/dev/null
 fi
 
 
-# Added by Antigravity CLI installer
-export PATH="/Users/mike/.local/bin:$PATH"
+# ~/.local/bin (agy, claude, hc, chezmoi). First added by the Antigravity CLI installer.
+export PATH="$HOME/.local/bin:$PATH"
