@@ -289,16 +289,6 @@ function cclmf3a() {
   (source ~/.ornith-f3a.env && _claude_perm_flags && claude "${reply[@]}" "$@")
 }
 
-# Claude Code routed through Kimi / Moonshot (Anthropic-compatible endpoint)
-# Docs:  https://platform.kimi.ai/docs/guide/claude-code-kimi
-# Creds: ~/.kimi.env (chezmoi: private_dot_kimi.env.tmpl, key from KIMI_ANTHROPIC_AUTH_TOKEN)
-# Models: kimi-k3 (default, thinking on) · kimi-k2.7-code · kimi-k2.7-code-highspeed · kimi-k2.6
-# Override per run:  KIMI_MODEL=kimi-k2.7-code-highspeed cck
-# Takes the same -wt worktree flag as cc/cco/cch/ccf.
-function cck() {
-  (source ~/.kimi.env && _cc "${KIMI_MODEL:-kimi-k3}" "$@")
-}
-
 # --- Other coding agents: one prefix per agent, see `aihelp` ----------------
 # Backends: Ollama cloud models via the signed-in local daemon (:11434, `:cloud`
 # tags, no key in the env) and LM Studio (:1234). Same model ids OpenRig's
@@ -383,7 +373,6 @@ Claude Code (model versions pinned explicitly — bump them at each release):
   cco   opus-5.5   1M (skip perms)         - heavier reasoning
   cch   haiku-5.5     (skip perms)         - fastest / cheapest
   ccf   fable-5.2  1M (skip perms)         - most capable; thinking always on
-  cck   kimi-k3       (skip perms)         - Kimi/Moonshot; KIMI_MODEL=... to switch
   cclm  qwen3.8-27b-splash                 - local LM Studio @ localhost:1234
   cclmf3a Ornith-35B Q6_K-MTP (35.9 t/s)   - F3A homelab gateway @ 192.168.1.154:8080
 
@@ -393,13 +382,11 @@ All of the above run in the current checkout by default; -wt for isolation:
   <cmd> -wt <name>       -> worktree named <name>
   git worktree list      -> see what has accumulated;  git worktree prune
 
-cc/cco/cch/ccf/cck also take -hr: launch through the local
+cc/cco/cch/ccf also take -hr: launch through the local
 headroom compression proxy instead of bare claude (adds --1m automatically
 for models whose id already carries [1m], so the window survives the proxy).
   cco -hr                -> opus-5.5, 1M, through headroom
   headroom stats         -> token savings so far;  headroom unwrap claude -> revert
-Not verified with cck: headroom's proxy sets its own ANTHROPIC_BASE_URL,
-which may fight the Kimi endpoint ~/.kimi.env sets.
 
 OpenCode (Ollama cloud via the local daemon; /models to switch inside):
   oc    glm-5.3            - default, design/general
@@ -431,7 +418,7 @@ alias cchelp='aihelp'
 # greeting and on demand via `agents` / `ai`; `aihelp` has the full reference.
 function agents() {
   local -a rows=(
-    '173|claude  |cc sonnet-5.5 · cco opus-5.5 · ccf fable-5.2 · cch haiku · cck kimi · cclm local'
+    '173|claude  |cc sonnet-5.5 · cco opus-5.5 · ccf fable-5.2 · cch haiku · cclm local'
     '109|opencode|oc glm-5.3 · ock kimi-k3 · ocf glm-5.3-flash · ocd ds-v4.1-flash · oclm local'
     '150|pi      |p local splash · pk kimi-k3 · pg glm-5.3'
     '250|codex   |cx sol · cxa astra · cxf sol-fast · cxl luna'

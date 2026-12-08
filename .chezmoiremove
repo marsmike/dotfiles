@@ -1,2 +1,3 @@
-# Targets chezmoi deletes on every Mac. Drop a line once every Mac has applied it.
+# Targets chezmoi deletes on every machine. Drop a line once every machine has applied it.
 .claude/RTK.md
+.kimi.env
