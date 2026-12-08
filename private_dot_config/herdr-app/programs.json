@@ -1,0 +1,7 @@
+{
+  "programs": {
+    "claude":      { "run": ["cco"] },
+    "opencode":    { "run": ["oc"] },
+    "antigravity": { "run": ["ag"] }
+  }
+}
