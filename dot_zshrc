@@ -283,10 +283,11 @@ function cclm() {
   (source ~/.lmstudio.env && _claude_perm_flags && claude "${reply[@]}" "$@")
 }
 
-# Claude Code routed through the F3A homelab box (Ornith-1.0-35B Q6_K-MTP, 35.9 t/s)
-# Gateway: llama.cpp native Anthropic /v1/messages via llama-swap @ f3a.home:8080 (~/.ornith-f3a.env)
+# Claude Code routed through the F3A homelab box (Qwen4-35B-A3B Q4_K_XL + MTP, ~33 t/s)
+# Gateway: llama.cpp native Anthropic /v1/messages via llama-swap @ f3a.home:8080 (~/.cclm-f3a.env)
+# Another F3A model: CCLM_F3A_MODEL=ornith-q6-mtp cclmf3a
 function cclmf3a() {
-  (source ~/.ornith-f3a.env && _claude_perm_flags && claude "${reply[@]}" "$@")
+  (source ~/.cclm-f3a.env && _claude_perm_flags && claude "${reply[@]}" "$@")
 }
 
 # --- Other coding agents: one prefix per agent, see `aihelp` ----------------
@@ -374,7 +375,8 @@ Claude Code (model versions pinned explicitly — bump them at each release):
   cch   haiku-5.5     (skip perms)         - fastest / cheapest
   ccf   fable-5.2  1M (skip perms)         - most capable; thinking always on
   cclm  qwen3.8-27b-splash                 - local LM Studio @ localhost:1234
-  cclmf3a Ornith-35B Q6_K-MTP (35.9 t/s)   - F3A homelab llama-swap @ f3a.home:8080
+  cclmf3a qwen4-35b-a3b + MTP (~33 t/s)   - F3A homelab llama-swap @ f3a.home:8080
+          CCLM_F3A_MODEL=ornith-q6-mtp cclmf3a  - same, on Ornith-35B
 
 All of the above run in the current checkout by default; -wt for isolation:
   <cmd>                  -> current checkout, on the branch that is out

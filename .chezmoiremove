@@ -1,3 +1,4 @@
 # Targets chezmoi deletes on every machine. Drop a line once every machine has applied it.
 .claude/RTK.md
 .kimi.env
+.ornith-f3a.env
