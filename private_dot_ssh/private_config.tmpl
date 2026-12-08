@@ -1,0 +1,4 @@
+{{- /* The real SSH config lives outside this public repo, in Nextcloud
+       (Config/SSH/config.tmpl, a chezmoi template keyed on .chezmoi.hostname).
+       .chezmoiignore skips ~/.ssh/config on machines without that file. */ -}}
+{{- includeTemplate (joinPath .chezmoi.homeDir "Nextcloud/Config/SSH/config.tmpl") . -}}

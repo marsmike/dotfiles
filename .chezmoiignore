@@ -25,3 +25,9 @@ Library/**
 .local/bin/data-mode
 .local/bin/data-check
 {{ end }}
+
+# ~/.ssh/config comes from Nextcloud (Config/SSH/config.tmpl), not from this public repo.
+# Leave the file alone on machines where Nextcloud doesn't sync that folder (F3A, Air).
+{{ if not (stat (joinPath .chezmoi.homeDir "Nextcloud/Config/SSH/config.tmpl")) -}}
+.ssh/config
+{{ end -}}
