@@ -8,6 +8,7 @@ clawdrican
 conductor
 cricut-ds-internals
 diffbin
+dj-strawfire-synth
 dotfiles
 feinschmiede
 fieldprep
