@@ -8,6 +8,10 @@
 
 [ -n "$SSH_AUTH_SOCK" ] || { echo "no SSH_AUTH_SOCK: not in a login session"; exit 1; }
 
+# A fixed path to this login's agent (launchd picks a new socket path every boot), for
+# processes started without SSH_AUTH_SOCK: ~/.ssh/config uses it as IdentityAgent.
+ln -sfn "$SSH_AUTH_SOCK" "$HOME/.ssh/launchd-agent.sock"
+
 ssh-add -q --apple-load-keychain 2>/dev/null
 loaded=$(ssh-add -l 2>/dev/null | awk '{print $2}')
 
