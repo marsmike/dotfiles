@@ -23,10 +23,10 @@ AI Software Enabler and Betriebsrat at BSH. Email `muemike@gmail.com`, calendar
 | `f3a.home` | Linux box. **No audio plugins** |
 
 **Sound work runs on the Macs only, never on the F3A.** Rendering or generating sound with
-VST3/AU plugins from Python needs macOS and the installed plugins; run it over
-`ssh mbp14.home`. The host is pedalboard in its own environment,
-`~/.cache/music-lab/tools/pedalboard/bin/python` (not the repo's `.venv`); how to use it:
-`~/Developer/music-lab/lab/plugins/README.md`. What is installed where, and what the MBP16
+VST3/AU plugins from Python needs macOS and the installed plugins. The host is pedalboard in
+its own environment, `~/.cache/music-lab/tools/pedalboard/bin/python` (not the repo's `.venv`),
+on all three Macs; the MBP14 has every plugin, so use it (`ssh mbp14.home`) unless the plugin is
+on the local Mac too. How to use it: `~/Developer/music-lab/lab/plugins/README.md`. What is installed where, and what the MBP16
 lacks: `/Volumes/Data/AGENTS.md` on the NAS, or `~/Developer/vst-scanner`.
 
 **Background jobs** (all from the dotfiles): `dotfiles-pull` and `dev-sync` hourly, `agents-update`
