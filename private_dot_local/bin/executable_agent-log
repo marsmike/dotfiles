@@ -398,43 +398,70 @@ def ro_db(path: Path):
 
 
 def read_opencode(db: Path, known: dict):
-    """Yield (key, fingerprint, loader) for each top-level OpenCode session."""
+    """Yield (key, fingerprint, loader) per top-level OpenCode session. OpenCode 2.5 moved
+    sessions to session_v2/session_message/session_part; older databases have session/message/part."""
     con = ro_db(db)
     try:
-        rows = con.execute("select id, directory, title, time_created, time_updated, model "
-                           "from session where parent_id is null").fetchall()
+        tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
+        rows = []
+        if "session_v2" in tables:
+            rows += [("v2",) + tuple(r) for r in con.execute(
+                "select id, directory, title, time_created, time_updated, model from session_v2 "
+                "where parent_id is null")]
+        if "session" in tables:
+            have = {r[1] for r in rows}
+            rows += [("v1",) + tuple(r) for r in con.execute(
+                "select id, directory, title, time_created, time_updated, model from session "
+                "where parent_id is null") if r[0] not in have]
     finally:
         con.close()
-    for sid, directory, title, created, updated, model in rows:
-        def load(sid=sid, directory=directory, title=title, created=created, updated=updated, model=model):
+    for ver, sid, directory, title, created, updated, model in rows:
+        def load(ver=ver, sid=sid, directory=directory, title=title, created=created, updated=updated, model=model):
             s = new_session("opencode", sid, home_rel(db))
             s["cwd"], s["title"] = directory, title or ""
             s["started"], s["updated"] = to_local(created), to_local(updated)
             if model:
                 try:
                     mj = json.loads(model)
-                    s["model"] = mj.get("modelID") or mj.get("id") or str(model)
+                    s["model"] = (mj.get("modelID") or mj.get("id") or str(model)) if isinstance(mj, dict) else str(mj)
                 except ValueError:
                     s["model"] = str(model)
             c = ro_db(db)
             try:
-                msgs = c.execute("select id, time_created, data from message where session_id=? "
-                                 "order by time_created, id", (sid,)).fetchall()
-                for mid, mt, mdata in msgs:
-                    md = json.loads(mdata or "{}")
-                    role = md.get("role")
-                    if md.get("modelID"):
-                        s["model"] = md["modelID"]
-                    texts = []
-                    for (pdata,) in c.execute("select data from part where message_id=? order by id", (mid,)):
-                        pd = json.loads(pdata or "{}")
-                        if pd.get("type") == "text" and not pd.get("synthetic") and pd.get("text"):
-                            texts.append(pd["text"])
-                    if role == "user":
-                        for txt in texts:
-                            add_request(s, mt, txt)
-                    elif role == "assistant" and texts:
-                        s["reply"] = "\n".join(texts)
+                if ver == "v2":
+                    for mid, mtype, mt, mdata in c.execute(
+                            "select id, type, time_created, data from session_message where session_id=? "
+                            "order by seq", (sid,)).fetchall():
+                        md = json.loads(mdata or "{}")
+                        if mtype == "user":
+                            add_request(s, mt, md.get("text") or "")
+                        elif mtype == "assistant":
+                            m = md.get("model")
+                            if isinstance(m, dict) and m.get("id"):
+                                s["model"] = m["id"]
+                            texts = [json.loads(d or "{}").get("text", "") for (d,) in c.execute(
+                                "select data from session_part where message_id=? and type='text' "
+                                "order by ordinal", (mid,))]
+                            texts = [t for t in texts if t.strip()]
+                            if texts:
+                                s["reply"] = "\n".join(texts)
+                else:
+                    for mid, mt, mdata in c.execute("select id, time_created, data from message where session_id=? "
+                                                    "order by time_created, id", (sid,)).fetchall():
+                        md = json.loads(mdata or "{}")
+                        role = md.get("role")
+                        if md.get("modelID"):
+                            s["model"] = md["modelID"]
+                        texts = []
+                        for (pdata,) in c.execute("select data from part where message_id=? order by id", (mid,)):
+                            pd = json.loads(pdata or "{}")
+                            if pd.get("type") == "text" and not pd.get("synthetic") and pd.get("text"):
+                                texts.append(pd["text"])
+                        if role == "user":
+                            for txt in texts:
+                                add_request(s, mt, txt)
+                        elif role == "assistant" and texts:
+                            s["reply"] = "\n".join(texts)
             finally:
                 c.close()
             return [finish(s)]
