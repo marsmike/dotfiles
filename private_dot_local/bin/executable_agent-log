@@ -615,8 +615,8 @@ def write_session(s, outputs: dict, key: str, stats: dict):
 
 def collect(force: bool = False) -> dict:
     CACHE.mkdir(parents=True, exist_ok=True)
-    state = {} if force else load_json(STATE_FILE, {})
-    seen = state.get("seen", {})
+    state = load_json(STATE_FILE, {})
+    seen = {} if force else state.get("seen", {})   # --force re-reads, but keeps track of what it wrote
     outputs = state.get("outputs", {})
     stats = {"written": 0, "unchanged": 0, "empty": 0, "errors": [], "by_agent": {}}
 
