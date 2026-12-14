@@ -10,6 +10,8 @@ session (requests typed, last reply, files edited) and pushes. Nothing to do for
   It reads the log, not your machine, so it covers work done elsewhere.
 - **Continuing work:** `agent-log resume` in the repo (or `agent-log resume <project>`).
 - **Finished something that changes a machine, repo or plan:** `agent-log note "<outcome, where, what's left>"`.
+- **Moving a live session to another machine:** `agent-log move <host>.home` (Claude; `--agent codex|pi`).
+  Push first; it prints the resume command. Other agents: hand off instead.
 - **Handing off:** push the branch, then `agent-log handoff --title "<title>" [--stream <tag>] < body.md`
   (body: goal, state, done, ruled out, next step with file:line). Every handoff goes here; a
   repo's `_handoff/` is copied in automatically but is not the place to look.
