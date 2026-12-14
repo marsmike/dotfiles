@@ -172,7 +172,7 @@ def dotfiles_line():
 
 def developer_line():
     dev = HOME / "Developer"
-    dirty, unpushed, total = [], [], 0
+    dirty, unpushed, total, seen = [], [], 0, set()
     for repo in sorted(dev.iterdir()) if dev.exists() else []:
         if not (repo / ".git").exists():
             continue
@@ -180,9 +180,15 @@ def developer_line():
         _, st = run("git", "-C", str(repo), "status", "--porcelain")
         if st:
             dirty.append(repo.name)
+        # Work copies (git worktree) share their branches with the main repo: count those once,
+        # under the main repo's name.
+        _, common = run("git", "-C", str(repo), "rev-parse", "--path-format=absolute", "--git-common-dir")
+        if common in seen:
+            continue
+        seen.add(common)
         _, up = run("git", "-C", str(repo), "log", "--branches", "--not", "--remotes", "--oneline")
         if up:
-            unpushed.append(repo.name)
+            unpushed.append(Path(common).parent.name if common.endswith("/.git") else repo.name)
     out = f"{total} repos"
     out += "; uncommitted: " + (c(YELLOW, ", ".join(dirty)) if dirty else "none")
     out += "; unpushed: " + (c(YELLOW, ", ".join(unpushed)) if unpushed else "none")
