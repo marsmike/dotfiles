@@ -687,7 +687,10 @@ def sweep_handoffs() -> int:
     """Copy handoffs that the handoff plugin (or anyone) left in repos into the log. Worktrees
     of one repo carry the same tracked files: one copy per repo and file name, the newest wins."""
     pats = ["Developer/*/_handoff/*.md", "Developer/*/.claude/worktrees/*/_handoff/*.md",
-            "Developer/*/.worktrees/*/_handoff/*.md", "Documents/TheVoid/_handoff/*.md"]
+            "Developer/*/.worktrees/*/_handoff/*.md"]
+    # macOS makes a background job wait for a privacy grant before it may read ~/Documents.
+    if sys.platform != "darwin" or sys.stdin.isatty():
+        pats.append("Documents/TheVoid/_handoff/*.md")
     best = {}
     for pat in pats:
         for p in glob.glob(str(HOME / pat)):
