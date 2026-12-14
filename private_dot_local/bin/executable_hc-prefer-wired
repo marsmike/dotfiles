@@ -1,33 +1,52 @@
 #!/bin/sh
-# Move hc's links to the other Macs back onto their 2.5G adapter.
+# Move hc's links to the home machines back onto 2.5G, at both ends.
 #
 # Every Mac has two .home names: <mac>.home (2.5G, dock or USB adapter) and
 # <mac>-wifi.home. ~/.ssh/config sends <mac>.home to Wi-Fi when the 2.5G address
-# doesn't answer, so an hc link survives undocking -- but then it stays on Wi-Fi.
-# Run every minute by de.objektarium.hc-prefer-wired: when a link is on a Mac's
-# Wi-Fi and that Mac's 2.5G address answers twice in a row, close the link. hc
-# reconnects within a second (its terminals keep running) and ssh picks 2.5G.
-# The Macs are taken from the hc machines named <mac>.home that have a <mac>-wifi.home.
+# doesn't answer, so an hc link survives undocking -- but then it stays on Wi-Fi,
+# and so does a link this Mac opened while its own 2.5G was unplugged.
+# Run every minute by de.objektarium.hc-prefer-wired. A link to a .home machine is
+# closed when, twice in a row 5 s apart, either
+#  - it goes to the target's Wi-Fi and the target's 2.5G address answers, or
+#  - it leaves from an address this Mac would no longer route that target through
+#    (its own 2.5G came back and the service order puts it first).
+# hc reconnects within a second (its terminals keep running) and ssh picks 2.5G.
 
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:$HOME/.local/bin:/opt/homebrew/bin
 log() { echo "$(date '+%F %T') $*"; }
 addr() { dscacheutil -q host -a name "$1" | awk '/^ip_address:/{print $2; exit}'; }
 answers() { nc -z -G 2 "$1" 22 >/dev/null 2>&1; }
+# local and remote address of the link's TCP connection: "<local> <remote>"
+ends() {
+  lsof -nP -a -p "$1" -iTCP -sTCP:ESTABLISHED 2>/dev/null | awk 'NR==2 {
+    split($9, a, "->"); sub(/:[0-9]+$/, "", a[1]); sub(/:[0-9]+$/, "", a[2]); print a[1], a[2] }'
+}
+# the source address this Mac would use for a new connection to $1
+route_src() {
+  ifc=$(route -n get "$1" 2>/dev/null | awk '/interface:/{print $2}')
+  [ -n "$ifc" ] && ipconfig getifaddr "$ifc"
+}
 
-for ssh_pid in $(pgrep -f '^ssh -S .*herdr-core/'); do
+# Prints why the link should move to 2.5G, or nothing.
+reason() { # pid target
+  set -- "$1" "$2" $(ends "$1")
+  [ -n "$4" ] || return
+  pid=$1 target=$2 here=$3 peer=$4
+  wifi=$(addr "${target%.home}-wifi.home"); wired=$(addr "$target")
+  if [ -n "$wifi" ] && [ "$peer" = "$wifi" ] && [ -n "$wired" ] && answers "$wired"; then
+    echo "on ${target}'s Wi-Fi ($peer), its 2.5G ($wired) answers again"
+  elif src=$(route_src "$peer") && [ -n "$src" ] && [ "$src" != "$here" ]; then
+    echo "leaves from $here, this Mac now routes it from $src"
+  fi
+}
+
+for pid in $(pgrep -f '^ssh -S .*herdr-core/'); do
   # The link's target is the word ending in .home after -T: mike@mbp14.home or mbp14.home.
-  target=$(ps -o command= -p "$ssh_pid" | sed -nE 's/.* -T ([^ ]+@)?([^ @]+\.home) .*/\2/p')
-  [ -n "$target" ] || continue
-  mac=${target%.home}
-  case $mac in *-wifi) continue ;; esac
-  wifi=$(addr "$mac-wifi.home"); wired=$(addr "$mac.home")
-  [ -n "$wifi" ] && [ -n "$wired" ] || continue
-
-  peer=$(lsof -nP -a -p "$ssh_pid" -iTCP -sTCP:ESTABLISHED 2>/dev/null |
-         awk 'NR==2 { split($9, a, "->"); sub(/:[0-9]+$/, "", a[2]); print a[2] }')
-  [ "$peer" = "$wifi" ] || continue
-
-  answers "$wired" && sleep 5 && answers "$wired" || continue
-  log "$target: on Wi-Fi ($wifi), 2.5G ($wired) answers again: reconnecting"
-  kill "$ssh_pid"
+  target=$(ps -o command= -p "$pid" | sed -nE 's/.* -T ([^ ]+@)?([^ @]+\.home) .*/\2/p')
+  case $target in ''|*-wifi.home) continue ;; esac
+  why=$(reason "$pid" "$target"); [ -n "$why" ] || continue
+  sleep 5
+  [ -n "$(reason "$pid" "$target")" ] || continue
+  log "$target: $why: reconnecting"
+  kill "$pid"
 done
