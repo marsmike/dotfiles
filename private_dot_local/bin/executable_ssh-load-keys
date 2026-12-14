@@ -1,0 +1,26 @@
+#!/bin/sh
+# Load every SSH key into ssh-agent without a prompt, so BatchMode clients
+# (herdr reconnects, dev-sync) find them. Run at login by de.objektarium.ssh-keychain.
+#  - Keys whose passphrase is stored in the Keychain load from there.
+#    A key gets in once per Mac with: ssh-add --apple-use-keychain ~/.ssh/<key>
+#  - Keys without a passphrase load directly.
+#  - Keys with a passphrase the Keychain doesn't know are skipped and listed.
+
+[ -n "$SSH_AUTH_SOCK" ] || { echo "no SSH_AUTH_SOCK: not in a login session"; exit 1; }
+
+ssh-add -q --apple-load-keychain 2>/dev/null
+loaded=$(ssh-add -l 2>/dev/null | awk '{print $2}')
+
+for key in "$HOME"/.ssh/id_*; do
+  case $key in *.pub) continue ;; esac
+  [ -f "$key.pub" ] || continue
+  fp=$(ssh-keygen -lf "$key.pub" 2>/dev/null | awk '{print $2}')
+  printf '%s\n' "$loaded" | grep -qxF "$fp" && continue
+  if ssh-keygen -y -P "" -f "$key" >/dev/null 2>&1; then
+    ssh-add -q "$key" </dev/null
+  else
+    echo "skipped (passphrase not in Keychain): $key"
+  fi
+done
+
+echo "$(date '+%F %T') $(ssh-add -l 2>/dev/null | grep -c .) keys in agent"
