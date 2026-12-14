@@ -659,37 +659,66 @@ def collect(force: bool = False) -> dict:
 
 
 # ---------------------------------------------------------------------------- handoffs
+_REPO_NAME = {}
+
+
+def repo_name(d: Path) -> str:
+    """Main repo name for a checkout or any of its worktrees (they share one git dir)."""
+    key = str(d)
+    if key not in _REPO_NAME:
+        r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                           cwd=key, capture_output=True, text=True)
+        common = Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else None
+        _REPO_NAME[key] = common.parent.name if common and common.name == ".git" else project_of(key)
+    return _REPO_NAME[key]
+
+
 def sweep_handoffs() -> int:
-    """Copy handoffs that the handoff plugin (or anyone) left in repos into the log."""
-    n = 0
+    """Copy handoffs that the handoff plugin (or anyone) left in repos into the log. Worktrees
+    of one repo carry the same tracked files: one copy per repo and file name, the newest wins."""
     pats = ["Developer/*/_handoff/*.md", "Developer/*/.claude/worktrees/*/_handoff/*.md",
             "Developer/*/.worktrees/*/_handoff/*.md", "Documents/TheVoid/_handoff/*.md"]
+    best = {}
     for pat in pats:
         for p in glob.glob(str(HOME / pat)):
             p = Path(p)
             if p.name.startswith(".") or p.name == "HANDOFF.md" or p.is_symlink():
                 continue
-            proj = project_of(str(p.parent.parent))
-            if "/worktrees/" in str(p):
-                proj = proj + "--" + p.parent.parent.name
-            dest = REPO / "handoffs" / HOST / "imported" / slug(proj, 60) / p.name
             try:
-                text = p.read_text(errors="replace")
+                mt = p.stat().st_mtime
             except OSError:
                 continue
-            fm = frontmatter(p)
-            created = fm.get("created") or fm.get("date") or \
-                dt.datetime.fromtimestamp(p.stat().st_mtime).replace(microsecond=0).isoformat()
-            extra = ["type: handoff", "host: " + HOST, "project: " + yaml_str(proj),
-                     "created: " + yaml_str(str(created)), "imported_from: " + yaml_str(HOST + ":" + home_rel(p))]
-            extra = [x for x in extra if x.split(":", 1)[0] not in fm or x.startswith(("host", "imported_from"))]
-            if text.startswith("---\n"):
-                body = "---\n" + "\n".join(extra) + "\n" + text[4:]
-            else:
-                body = "---\n" + "\n".join(extra) + "\n---\n\n" + text
-            body = redact(body)
-            if write_if_changed(dest, body):
-                n += 1
+            proj = repo_name(p.parent.parent)
+            dest = REPO / "handoffs" / HOST / "imported" / slug(proj, 60) / p.name
+            if dest not in best or mt > best[dest][0]:
+                best[dest] = (mt, p, proj)
+    n = 0
+    for dest, (mt, p, proj) in best.items():
+        try:
+            text = p.read_text(errors="replace")
+        except OSError:
+            continue
+        fm = frontmatter(p)
+        created = fm.get("created") or fm.get("date") or \
+            dt.datetime.fromtimestamp(mt).replace(microsecond=0).isoformat()
+        extra = ["type: handoff", "host: " + HOST, "project: " + yaml_str(proj),
+                 "created: " + yaml_str(str(created)), "imported_from: " + yaml_str(HOST + ":" + home_rel(p))]
+        extra = [x for x in extra if x.split(":", 1)[0] not in fm or x.startswith(("host", "imported_from"))]
+        if text.startswith("---\n"):
+            body = "---\n" + "\n".join(extra) + "\n" + text[4:]
+        else:
+            body = "---\n" + "\n".join(extra) + "\n---\n\n" + text
+        if write_if_changed(dest, redact(body)):
+            n += 1
+    # drop imports whose source is gone from this machine's sweep (e.g. renamed by an older version)
+    root = REPO / "handoffs" / HOST / "imported"
+    if root.exists():
+        for f in root.glob("*/*.md"):
+            if f not in best:
+                f.unlink()
+        for d in root.iterdir():
+            if d.is_dir() and not any(d.iterdir()):
+                d.rmdir()
     return n
 
 
