@@ -50,3 +50,15 @@ if [ -d "$NVM_DIR/versions/node" ]; then
   fi
   unset _nvm_latest
 fi
+
+# --- macOS ssh-agent for shells outside the login session ---
+# herdr terminals whose core was started over ssh, and ssh logins, get no
+# SSH_AUTH_SOCK. Point them at launchd's ssh-agent, which de.objektarium.ssh-keychain
+# fills at login, so ssh-add and Keychain-loaded keys work there too.
+# Only a socket owned by this user; a forwarded agent (socket that exists) wins.
+if [[ $OSTYPE == darwin* && ! -S ${SSH_AUTH_SOCK:-/nonexistent} ]]; then
+  for _sock in /private/var/run/com.apple.launchd.*/Listeners(N=); do
+    [[ -O $_sock ]] && { export SSH_AUTH_SOCK=$_sock; break; }
+  done
+  unset _sock
+fi
