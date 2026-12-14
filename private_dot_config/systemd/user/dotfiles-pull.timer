@@ -1,0 +1,9 @@
+[Unit]
+Description=Pull the chezmoi dotfiles source (never applies) (schedule)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

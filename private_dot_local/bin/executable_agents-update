@@ -1,0 +1,16 @@
+#!/bin/bash
+# Update every coding agent (claude, codex, agy, opencode, gemini, pi) the way it is installed.
+# Which agents and how: ~/Developer/setup/tools/coding-agents.sh (the setup repo, kept here by
+# dev-sync). Runs daily from the de.objektarium.agents-update LaunchAgent (macOS) or
+# agents-update.timer (Linux); run it by hand any time. `bgstatus` shows the last run.
+S="$HOME/Developer/setup/tools/coding-agents.sh"
+if [ ! -x "$S" ]; then
+  echo "$(date '+%F %T') $S is missing; is ~/Developer/setup cloned (dev-sync)?"
+  exit 1
+fi
+"$S" update "$@"
+rc=$?
+if [ "$rc" -ne 0 ] && [ ! -t 1 ] && [ "$(uname)" = Darwin ]; then
+  osascript -e 'display notification "An agent update failed: run bgstatus" with title "agents-update"' >/dev/null 2>&1
+fi
+exit "$rc"

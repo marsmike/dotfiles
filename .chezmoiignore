@@ -33,3 +33,8 @@ Library/**
 {{ if not (stat (joinPath .chezmoi.homeDir "Nextcloud/Config/SSH/config.tmpl")) -}}
 .ssh/config
 {{ end -}}
+
+# Linux-only systemd user units (macOS uses the LaunchAgents above)
+{{ if ne .chezmoi.os "linux" }}
+.config/systemd/**
+{{ end }}

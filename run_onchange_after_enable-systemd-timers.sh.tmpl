@@ -1,0 +1,17 @@
+#!/bin/bash
+# Linux: enable the user timers that do what the macOS LaunchAgents do
+# (dotfiles-pull, dev-sync, agents-update). Reruns when a unit file changes.
+# dotfiles-pull.service {{ include "private_dot_config/systemd/user/dotfiles-pull.service" | sha256sum }}
+# dotfiles-pull.timer   {{ include "private_dot_config/systemd/user/dotfiles-pull.timer" | sha256sum }}
+# dev-sync.service      {{ include "private_dot_config/systemd/user/dev-sync.service" | sha256sum }}
+# dev-sync.timer        {{ include "private_dot_config/systemd/user/dev-sync.timer" | sha256sum }}
+# agents-update.service {{ include "private_dot_config/systemd/user/agents-update.service" | sha256sum }}
+# agents-update.timer   {{ include "private_dot_config/systemd/user/agents-update.timer" | sha256sum }}
+{{ if eq .chezmoi.os "linux" -}}
+command -v systemctl >/dev/null || exit 0
+systemctl --user daemon-reload
+systemctl --user enable --now dotfiles-pull.timer dev-sync.timer agents-update.timer
+# Timers only run while logged in unless the user lingers.
+[ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" = yes ] \
+  || echo "systemd timers: run 'sudo loginctl enable-linger $USER' so they run without a login"
+{{ end -}}

@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""bgstatus: what runs in the background on this machine, and whether it worked.
+
+  bgstatus            the jobs (LaunchAgents de.objektarium.* on macOS, user timers on Linux),
+                      then dotfiles, ~/Developer and the coding agents at a glance
+  bgstatus --all      the same for every machine, over ssh
+  bgstatus log JOB    the job's recent output (JOB: dev-sync, dotfiles-pull, agents-update, ...)
+  bgstatus run JOB    start the job now
+
+Jobs come from the dotfiles (chezmoi): dotfiles-pull and dev-sync hourly, agents-update daily
+at 05:30, and on the Macs nas-mount, ssh-keychain and hc-prefer-wired. Nothing is hard-coded
+here: every de.objektarium.* LaunchAgent and every timer in ~/.config/systemd/user is listed.
+"""
+import os
+import plistlib
+import re
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+MAC = sys.platform == "darwin"
+HOSTS = ["mbair", "mbp14", "mbp16", "f3a"]  # ssh as <name>.home
+PREFIX = "de.objektarium."
+AGENTS_DIR = HOME / "Library/LaunchAgents"
+UNITS_DIR = HOME / ".config/systemd/user"
+SETUP = HOME / "Developer/setup/tools/coding-agents.sh"
+
+TTY = sys.stdout.isatty()
+def c(code, s): return f"\033[{code}m{s}\033[0m" if TTY else s
+
+
+def pad(s, width):
+    """Left-justify s to width visible characters (colour codes take no room)."""
+    return s + " " * max(1, width - len(re.sub(r"\033\[\d+m", "", s)))
+RED, GREEN, YELLOW, DIM, BOLD = "31", "32", "33", "2", "1"
+
+
+def run(*cmd, timeout=20):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, str(e)
+
+
+def ago(ts):
+    if not ts:
+        return "never"
+    s = int(time.time() - ts)
+    if s < 0:
+        return "now"
+    for unit, n in (("d", 86400), ("h", 3600), ("m", 60)):
+        if s >= n:
+            return f"{s // n}{unit} ago"
+    return f"{s}s ago"
+
+
+def last_line(text):
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    return lines[-1] if lines else ""
+
+
+# ---------- macOS: LaunchAgents ----------
+
+def mac_jobs():
+    uid = os.getuid()
+    for plist in sorted(AGENTS_DIR.glob(PREFIX + "*.plist")):
+        try:
+            d = plistlib.loads(plist.read_bytes())
+        except Exception:  # launchd is laxer than expat (e.g. "--" inside a comment): let plutil read it
+            rc, xml = run("plutil", "-convert", "xml1", "-o", "-", str(plist))
+            try:
+                d = plistlib.loads(xml.encode())
+            except Exception:
+                d = {"Label": plist.stem}
+        label = d.get("Label", plist.stem)
+        if "StartInterval" in d:
+            n = d["StartInterval"]
+            sched = f"every {n // 3600}h" if n % 3600 == 0 else f"every {n // 60}m"
+        elif "StartCalendarInterval" in d:
+            ci = d["StartCalendarInterval"]
+            ci = ci[0] if isinstance(ci, list) else ci
+            sched = f"daily {ci.get('Hour', 0):02d}:{ci.get('Minute', 0):02d}"
+        elif d.get("KeepAlive"):
+            sched = "always on"
+        elif d.get("WatchPaths"):
+            sched = "on change"
+        else:
+            sched = "at login" if d.get("RunAtLoad") else "on demand"
+        rc, out = run("launchctl", "print", f"gui/{uid}/{label}")
+        if rc != 0:
+            state, result = "NOT LOADED", None
+        else:
+            m = re.search(r"^\s*state = (.+)$", out, re.M)
+            state = m.group(1) if m else "?"
+            m = re.search(r"last exit code = (-?\d+)", out)  # "(never exited)" -> no result yet
+            result = m.group(1) if m else None
+        log = d.get("StandardOutPath")
+        last, tail = None, ""
+        if log and Path(log).exists():
+            last = Path(log).stat().st_mtime
+            with open(log, "rb") as f:
+                f.seek(max(0, Path(log).stat().st_size - 4096))
+                tail = last_line(f.read().decode("utf-8", "replace"))
+        yield dict(name=label[len(PREFIX):], sched=sched, state=state, result=result,
+                   last=last, tail=tail, log=log, label=label)
+
+
+def mac_others():
+    names = [p.stem for p in AGENTS_DIR.glob("*.plist") if not p.stem.startswith(PREFIX)]
+    return sorted(names)
+
+
+# ---------- Linux: systemd user timers ----------
+
+def show(unit, *props):
+    rc, out = run("systemctl", "--user", "show", unit, "-p", ",".join(props))
+    return dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+
+
+def usec_to_ts(v):
+    # systemd prints e.g. "Mon 2026-12-14 13:00:01 CET" for timestamps; parse via date(1)
+    if not v or v in ("n/a", "0"):
+        return None
+    rc, out = run("date", "-d", v, "+%s")
+    return int(out) if rc == 0 and out.isdigit() else None
+
+
+def linux_jobs():
+    for timer in sorted(UNITS_DIR.glob("*.timer")):
+        name = timer.stem
+        t = show(f"{name}.timer", "ActiveState", "LastTriggerUSec", "NextElapseUSecRealtime")
+        s = show(f"{name}.service", "Result", "ExecMainStatus", "ActiveState")
+        text = timer.read_text()
+        m = re.search(r"OnCalendar=\S+ (\d\d:\d\d)", text)
+        m2 = re.search(r"OnUnitActiveSec=(\S+)", text)
+        sched = f"daily {m.group(1)}" if m else (f"every {m2.group(1)}" if m2 else "timer")
+        state = t.get("ActiveState", "?")
+        if s.get("ActiveState") == "activating":
+            state = "running"
+        last = usec_to_ts(t.get("LastTriggerUSec"))
+        result = None
+        if last:
+            result = s.get("ExecMainStatus", "?") if s.get("Result") == "success" else s.get("Result")
+        _, out = run("journalctl", "--user", "-u", f"{name}.service", "-n", "20", "-o", "cat", "--no-pager")
+        tail = last_line("\n".join(l for l in out.splitlines()
+                                   if not re.match(r"^(Starting|Started|Finished|Consumed|.*: Deactivated)", l)))
+        yield dict(name=name, sched=sched, state=state, result=result, last=last, tail=tail,
+                   log=None, label=name)
+
+
+# ---------- the rest ----------
+
+def dotfiles_line():
+    src = HOME / ".local/share/chezmoi"
+    _, head = run("git", "-C", str(src), "rev-parse", "--short", "HEAD")
+    _, behind = run("git", "-C", str(src), "rev-list", "--count", "HEAD..@{u}")
+    _, dirty = run("git", "-C", str(src), "status", "--porcelain")
+    _, pending = run("chezmoi", "status", timeout=60)
+    n = len([l for l in pending.splitlines() if l.strip()])
+    parts = [f"source {head}"]
+    parts.append(c(YELLOW, f"{behind} commit(s) not pulled") if behind not in ("0", "") else "pulled")
+    parts.append(c(YELLOW, f"{n} change(s) waiting for `chezmoi apply`") if n else "applied")
+    if dirty:
+        parts.append(c(YELLOW, "uncommitted edits in the source"))
+    return ", ".join(parts)
+
+
+def developer_line():
+    dev = HOME / "Developer"
+    dirty, unpushed, total = [], [], 0
+    for repo in sorted(dev.iterdir()) if dev.exists() else []:
+        if not (repo / ".git").exists():
+            continue
+        total += 1
+        _, st = run("git", "-C", str(repo), "status", "--porcelain")
+        if st:
+            dirty.append(repo.name)
+        _, up = run("git", "-C", str(repo), "log", "--branches", "--not", "--remotes", "--oneline")
+        if up:
+            unpushed.append(repo.name)
+    out = f"{total} repos"
+    out += "; uncommitted: " + (c(YELLOW, ", ".join(dirty)) if dirty else "none")
+    out += "; unpushed: " + (c(YELLOW, ", ".join(unpushed)) if unpushed else "none")
+    return out
+
+
+def agents_lines():
+    if not SETUP.exists():
+        return [c(YELLOW, f"{SETUP} missing (dev-sync clones ~/Developer/setup)")]
+    _, out = run("bash", str(SETUP), "status", timeout=60)
+    lines = []
+    for l in out.splitlines():
+        parts = l.split(None, 2)
+        if len(parts) < 3:
+            continue
+        name, mark, rest = parts
+        if mark == "WRONG":
+            lines.append(c(YELLOW, f"{name}: wrong place, {rest}"))
+        elif mark == "MISSING":
+            lines.append(c(YELLOW, f"{name}: missing"))
+        else:
+            version = re.sub(r"^(codex-cli|opencode) |\s*\(Claude Code\)", "", rest.rsplit(None, 1)[0]).strip()
+            lines.append(f"{name} {version}")
+    return lines
+
+
+def report():
+    host = socket.gethostname().split(".")[0]
+    print(c(BOLD, f"{host}") + c(DIM, f"  {time.strftime('%d %b %H:%M')}"))
+    jobs = list(mac_jobs() if MAC else linux_jobs())
+    if not jobs:
+        print(c(YELLOW, "  no background jobs installed (chezmoi apply?)"))
+    print(c(DIM, f"  {'JOB':<16}{'SCHEDULE':<13}{'STATE':<13}{'LAST OUTPUT' if MAC else 'LAST RUN':<14}{'RESULT':<8}LAST LINE"))
+    for j in jobs:
+        res = j["result"]
+        if res is None:
+            res_s = "-"
+        elif res in ("0", "success"):
+            res_s = c(GREEN, "ok")
+        else:
+            res_s = c(RED, f"exit {res}" if res.lstrip("-").isdigit() else res)
+        state = j["state"]
+        state_s = c(RED, state) if state in ("NOT LOADED", "inactive", "failed") else state
+        tail = j["tail"][:70]
+        print("  " + pad(j["name"], 16) + pad(j["sched"], 13) + pad(state_s, 13)
+              + pad(ago(j["last"]), 14) + pad(res_s, 8) + c(DIM, tail))
+    print(f"  {c(BOLD, 'dotfiles')}   {dotfiles_line()}")
+    print(f"  {c(BOLD, 'Developer')}  {developer_line()}")
+    print(f"  {c(BOLD, 'agents')}     " + " · ".join(agents_lines()))
+    if MAC:
+        others = mac_others()
+        if others:
+            print(c(DIM, f"  other LaunchAgents (vendors, not managed here): {', '.join(others)}"))
+
+
+def find_job(name):
+    jobs = list(mac_jobs() if MAC else linux_jobs())
+    for j in jobs:
+        if j["name"] == name or j["label"] == name:
+            return j
+    sys.exit(f"no job {name!r}; jobs: {', '.join(j['name'] for j in jobs)}")
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] in (["-h"], ["--help"]):
+        print(__doc__.strip())
+    elif args[:1] == ["--all"]:
+        me = socket.gethostname().split(".")[0]
+        for h in HOSTS:
+            if h == me:
+                report()
+            else:
+                r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", f"{h}.home",
+                                    "python3 ~/.local/bin/bgstatus" + (" --color" if TTY else "")],
+                                   text=True, capture_output=True)
+                print(r.stdout.rstrip() if r.returncode == 0 and r.stdout
+                      else c(RED, f"{h}: unreachable ({last_line(r.stderr) or 'ssh failed'})"))
+            print()
+    elif args[:1] == ["log"] and len(args) == 2:
+        j = find_job(args[1])
+        if MAC:
+            os.execvp("tail", ["tail", "-n", "40", j["log"]])
+        os.execvp("journalctl", ["journalctl", "--user", "-u", f"{j['name']}.service", "-n", "40", "--no-pager"])
+    elif args[:1] == ["run"] and len(args) == 2:
+        j = find_job(args[1])
+        cmd = (["launchctl", "kickstart", f"gui/{os.getuid()}/{j['label']}"] if MAC
+               else ["systemctl", "--user", "start", "--no-block", f"{j['name']}.service"])
+        sys.exit(subprocess.run(cmd).returncode)
+    else:
+        report()
+
+
+if __name__ == "__main__":
+    if "--color" in sys.argv:
+        sys.argv.remove("--color")
+        TTY = True
+    main()

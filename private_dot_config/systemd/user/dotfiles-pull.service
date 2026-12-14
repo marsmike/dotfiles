@@ -1,0 +1,9 @@
+[Unit]
+Description=Pull the chezmoi dotfiles source (never applies)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:%h/.opencode/bin:%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/dotfiles-pull

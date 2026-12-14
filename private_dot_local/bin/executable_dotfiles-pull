@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pull the chezmoi source repo unattended (LaunchAgent: at login + hourly).
+# Pull the chezmoi source repo unattended (LaunchAgent on macOS, systemd timer on Linux: hourly).
 # Pull only — never applies. Applying would clobber live drift; review with
 # `chezmoi diff` and run `chezmoi apply` yourself when notified.
 #
@@ -9,7 +9,11 @@ set -u
 SRC="$HOME/.local/share/chezmoi"
 cd "$SRC" || exit 1
 
-notify() { osascript -e "display notification \"$1\" with title \"dotfiles\"" >/dev/null 2>&1; echo "$(date '+%F %T') $1"; }
+# macOS: a notification; Linux (systemd timer): the journal only (`bgstatus` shows it).
+notify() {
+  [ "$(uname)" = Darwin ] && osascript -e "display notification \"$1\" with title \"dotfiles\"" >/dev/null 2>&1
+  echo "$(date '+%F %T') $1"
+}
 
 git fetch -q origin 2>/dev/null || { echo "$(date '+%F %T') fetch failed (offline?)"; exit 0; }
 git rev-parse -q --verify '@{u}' >/dev/null || { notify "no upstream branch set"; exit 1; }

@@ -1,0 +1,9 @@
+[Unit]
+Description=Update the coding agents (setup/tools/coding-agents.sh)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:%h/.opencode/bin:%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/agents-update

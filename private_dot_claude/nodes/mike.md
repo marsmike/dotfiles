@@ -29,6 +29,12 @@ VST3/AU plugins from Python needs macOS and the installed plugins; run it over
 `~/Developer/music-lab/lab/plugins/README.md`. What is installed where, and what the MBP16
 lacks: `/Volumes/Data/AGENTS.md` on the NAS, or `~/Developer/vst-scanner`.
 
+**Background jobs** (all from the dotfiles): `dotfiles-pull` and `dev-sync` hourly, `agents-update`
+daily (coding agents, via `~/Developer/setup/tools/coding-agents.sh`), plus nas-mount, ssh-keychain
+and hc-prefer-wired on the Macs. LaunchAgents on macOS, systemd user timers on the F3A.
+`bgstatus` shows them, `bgstatus --all` for every machine, `bgstatus log <job>` for output.
+Install coding agents only through that setup script, never with brew or npm.
+
 ## The Companion owl
 
 Mike's session runs the Companion feature; his companion is a small owl named **Clatter**, and
