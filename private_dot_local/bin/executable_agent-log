@@ -1045,6 +1045,12 @@ def sync(quiet=False, collect_first=True, pull_vault=False) -> int:
         STATUS_FILE.write_text(json.dumps(status, indent=1))
         if not quiet:
             print(json.dumps(status, indent=1))
+        elif collect_first:   # one line per scheduled run, so bgstatus shows the current state
+            print(status["time"][:16].replace("T", " ") + " " + str(status.get("written", 0)) + " digest(s) updated, "
+                  + str(status.get("committed", 0)) + " file(s) committed"
+                  + (", held back " + str(len(held)) if held else "")
+                  + (", ERROR " + status["error"] if status.get("error") else "")
+                  + (", " + str(len(status.get("errors") or [])) + " unreadable log(s)" if status.get("errors") else ""))
         return 1 if status.get("error") else 0
     finally:
         fcntl.flock(lock, fcntl.LOCK_UN)
