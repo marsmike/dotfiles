@@ -313,14 +313,15 @@ alias p='pi'                                           # Qwen 3.8 27B splash, lo
 alias pk='pi --model ollama/kimi-k3:cloud'             # Kimi K3 via Ollama cloud
 alias pg='pi --model ollama/glm-5.3:cloud'             # GLM 5.3 via Ollama cloud
 
-# Codex — ChatGPT login (Go plan: Luna models only; cxa/cxf need Plus/Pro); profiles are ~/.codex/<name>.config.toml
-alias cx='codex'                                       # gpt-6-luna medium — default on the Go plan
+# Codex — ChatGPT login; yolo by default (approval_policy never, no sandbox); profiles are ~/.codex/<name>.config.toml
+alias cx='codex'                                       # gpt-6.3-astra high — default
 alias cxa='codex -p astra'                             # gpt-6-astra high — hard problems
 alias cxf='codex -p sol-fast'                          # gpt-6-sol, priority tier
 alias cxl='codex -p luna'                              # gpt-6-luna low — cheap/quick
 alias cxlmf3a='codex -p qwen4-f3a'                     # local Qwen4-35B-A3B on the F3A (no OpenAI account)
 
-# Antigravity — Google account login (browser on first run).
+# Antigravity — Google account login (browser on first run). Default model Gemini 4 Neon (High)
+# and Tool Permission always-proceed, pinned in ~/.gemini/antigravity-cli/settings.json.
 # `ag` is the yolo launcher: --dangerously-skip-permissions, unless the machine
 # opts out through ~/.config/claude-permission-mode (same switch as cc/cco/ccf).
 # Bare `agy` still asks. The flag is accepted in front of subcommands (agy 1.5.22).
@@ -403,15 +404,15 @@ Pi:
   pk    kimi-k3            - Ollama cloud
   pg    glm-5.3            - Ollama cloud
 
-Codex (ChatGPT Go login: Luna only; * needs Plus/Pro; any profile: codex -p <name>):
-  cx    gpt-6-luna medium  - default
-  cxa   gpt-6-astra high * - hard problems  (also: astra-max, astra-medium, astra-fast, sol-high)
-  cxf   gpt-6-sol fast   * - priority tier
+Codex (ChatGPT login, yolo; any profile: codex -p <name>):
+  cx    gpt-6.3-astra high - default
+  cxa   gpt-6-astra high   - hard problems  (also: astra-max, astra-medium, astra-fast, sol-high)
+  cxf   gpt-6-sol fast     - priority tier
   cxl   gpt-6-luna low     - cheap/quick
   cxlmf3a qwen4-35b-a3b    - local, F3A homelab llama-swap @ f3a.home:8080
 
 Antigravity:
-  ag    agy, yolo          - Google account; skips permission prompts (bare agy asks)
+  ag    gemini-4-neon high - Google account, yolo (agy defaults to the same model and always-proceed)
 
 agents / ai            -> the short card shown at shell start
 EOF
@@ -425,8 +426,8 @@ function agents() {
     '173|claude  |cc sonnet-5.5 · cco opus-5.5 · ccf fable-5.2 · cch haiku · cclm local'
     '109|opencode|oc glm-5.3 · ock kimi-k3 · ocf glm-5.3-flash · ocd ds-v4.1-flash · oclm local'
     '150|pi      |p local splash · pk kimi-k3 · pg glm-5.3'
-    '250|codex   |cx luna · cxa astra · cxf sol-fast · cxl luna · cxlmf3a local'
-    '75|agy     |ag antigravity yolo'
+    '250|codex   |cx astra-6.3 · cxa astra · cxf sol-fast · cxl luna · cxlmf3a local'
+    '75|agy     |ag neon-high yolo'
   )
   local row color name items item
   for row in "${rows[@]}"; do

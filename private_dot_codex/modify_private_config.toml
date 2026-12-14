@@ -8,12 +8,14 @@
 import re
 import sys
 
-# ChatGPT Go plan (2026-12): only the Luna models are available to Codex.
-# Sol/Astra need a bigger plan; switch back to "gpt-6.1-sol" / "xhigh" after an upgrade.
+# Unified setup (Mike, 2026-12-14): GPT-6.3 Astra at high effort on every machine, and
+# yolo -- no approval prompts, no sandbox -- like the Claude and Antigravity defaults.
 MANAGED = {
-    "model": '"gpt-6-luna"',
-    "model_reasoning_effort": '"medium"',
+    "model": '"gpt-6.3-astra"',
+    "model_reasoning_effort": '"high"',
     "plan_mode_reasoning_effort": '"high"',
+    "approval_policy": '"never"',
+    "sandbox_mode": '"danger-full-access"',
     "check_for_update_on_startup": "true",
 }
 
