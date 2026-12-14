@@ -24,6 +24,8 @@ Library/**
 .local/bin/nas-mount
 .local/bin/data-mode
 .local/bin/data-check
+.local/bin/ssh-load-keys
+.local/bin/hc-prefer-wired
 {{ end }}
 
 # ~/.ssh/config comes from Nextcloud (Config/SSH/config.tmpl), not from this public repo.

@@ -1,0 +1,33 @@
+#!/bin/sh
+# Move hc's links to the other Macs back onto their 2.5G adapter.
+#
+# Every Mac has two .home names: <mac>.home (2.5G, dock or USB adapter) and
+# <mac>-wifi.home. ~/.ssh/config sends <mac>.home to Wi-Fi when the 2.5G address
+# doesn't answer, so an hc link survives undocking -- but then it stays on Wi-Fi.
+# Run every minute by de.objektarium.hc-prefer-wired: when a link is on a Mac's
+# Wi-Fi and that Mac's 2.5G address answers twice in a row, close the link. hc
+# reconnects within a second (its terminals keep running) and ssh picks 2.5G.
+# The Macs are taken from the hc machines named <mac>.home that have a <mac>-wifi.home.
+
+PATH=/usr/bin:/bin:/usr/sbin:/sbin:$HOME/.local/bin:/opt/homebrew/bin
+log() { echo "$(date '+%F %T') $*"; }
+addr() { dscacheutil -q host -a name "$1" | awk '/^ip_address:/{print $2; exit}'; }
+answers() { nc -z -G 2 "$1" 22 >/dev/null 2>&1; }
+
+for ssh_pid in $(pgrep -f '^ssh -S .*herdr-core/'); do
+  # The link's target is the word ending in .home after -T: mike@mbp14.home or mbp14.home.
+  target=$(ps -o command= -p "$ssh_pid" | sed -nE 's/.* -T ([^ ]+@)?([^ @]+\.home) .*/\2/p')
+  [ -n "$target" ] || continue
+  mac=${target%.home}
+  case $mac in *-wifi) continue ;; esac
+  wifi=$(addr "$mac-wifi.home"); wired=$(addr "$mac.home")
+  [ -n "$wifi" ] && [ -n "$wired" ] || continue
+
+  peer=$(lsof -nP -a -p "$ssh_pid" -iTCP -sTCP:ESTABLISHED 2>/dev/null |
+         awk 'NR==2 { split($9, a, "->"); sub(/:[0-9]+$/, "", a[2]); print a[2] }')
+  [ "$peer" = "$wifi" ] || continue
+
+  answers "$wired" && sleep 5 && answers "$wired" || continue
+  log "$target: on Wi-Fi ($wifi), 2.5G ($wired) answers again: reconnecting"
+  kill "$ssh_pid"
+done
