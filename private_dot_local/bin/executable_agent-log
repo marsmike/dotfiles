@@ -410,8 +410,10 @@ def read_opencode(db: Path, known: dict):
                 "where parent_id is null")]
         if "session" in tables:
             have = {r[1] for r in rows}
+            cols = {r[1] for r in con.execute("pragma table_info(session)")}
             rows += [("v1",) + tuple(r) for r in con.execute(
-                "select id, directory, title, time_created, time_updated, model from session "
+                "select id, directory, title, time_created, time_updated, "
+                + ("model" if "model" in cols else "null") + " from session "
                 "where parent_id is null") if r[0] not in have]
     finally:
         con.close()
