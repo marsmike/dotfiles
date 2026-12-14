@@ -76,7 +76,7 @@ fi
 if [ -n "$drift" ]; then
   # Report a given set of hand-edited files once, not every hour.
   if [ "$drift" != "$(cat "$DRIFT_SEEN" 2>/dev/null)" ]; then
-    notify "not applied, changed by hand: $(printf '%s' "$drift" | tr '\n' ' ')(chezmoi diff)"
+    notify "not applied, changed by hand: $(printf '%s' "$drift" | tr '\n' ' ') (chezmoi diff)"
     mkdir -p "$(dirname "$DRIFT_SEEN")"
     printf '%s' "$drift" > "$DRIFT_SEEN"
   fi
