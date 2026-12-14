@@ -30,7 +30,8 @@ on the local Mac too. How to use it: `~/Developer/music-lab/lab/plugins/README.m
 lacks: `/Volumes/Data/AGENTS.md` on the NAS, or `~/Developer/vst-scanner`.
 
 **Background jobs** (all from the dotfiles): `dotfiles-pull` (pulls and applies, skipping files edited by hand) and `dev-sync` hourly, `agents-update`
-daily (coding agents, via `~/Developer/setup/tools/coding-agents.sh`), plus nas-mount, ssh-keychain
+daily (coding agents, via `~/Developer/setup/tools/coding-agents.sh`), `agent-log` every 15 min
+(sessions into `~/Documents/AgentLog`; on the F3A it also fast-forwards its git-only TheVoid clone), plus nas-mount, ssh-keychain
 and hc-prefer-wired on the Macs. LaunchAgents on macOS, systemd user timers on the F3A.
 `bgstatus` shows them, `bgstatus --all` for every machine, `bgstatus log <job>` for output.
 Install coding agents only through that setup script, never with brew or npm.

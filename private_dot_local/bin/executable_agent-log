@@ -1,0 +1,1006 @@
+#!/usr/bin/env python3
+"""agent-log: one shared log of what every coding agent did on every machine.
+
+The log is a private git repo (default ~/Documents/AgentLog, openable as an Obsidian
+vault). Each machine writes only below its own host folder, so syncing never conflicts:
+
+  sessions/<host>/<agent>/<YYYY-MM>/<date>-<project>-<id>.md   one digest per session
+  handoffs/<host>/...                                           handoffs, written or imported
+  worklog/<host>/<YYYY-MM-DD>.md                                one-line notes from agents
+
+A digest holds the session's metadata, every request the person typed, the last reply and
+the files it edited, never the raw transcript. The raw file stays on its machine; the
+digest names where.
+
+Commands:
+  agent-log ctx [-n N] [--days D] [--host H] [--project P] [--agent A] [--all] [TEXT]
+  agent-log note "what was done"            add a line to today's worklog, then sync
+  agent-log handoff --title T [--stream S]  write a handoff (body on stdin or --file)
+  agent-log resume [PROJECT]                print the latest handoff for a project
+  agent-log collect                         refresh the digests from every agent's store
+  agent-log sync [--pull-vault]             collect, commit this host's files, pull, push
+  agent-log status                          what the last sync did
+Works with Python 3.9 (stdlib only).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fcntl
+import glob
+import hashlib
+import json
+import os
+import re
+import socket
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+REPO = Path(os.environ.get("AGENT_LOG_DIR", str(HOME / "Documents" / "AgentLog")))
+VAULT = HOME / "Documents" / "TheVoid"
+CACHE = HOME / ".cache" / "agent-log"
+STATE_FILE = CACHE / "state.json"
+STATUS_FILE = CACHE / "status.json"
+HOST = os.environ.get("AGENT_LOG_HOST") or socket.gethostname().split(".")[0].lower()
+AGENTS = ("claude", "codex", "gemini", "agy", "opencode", "pi")
+
+REQ_MAX = 1500      # characters kept per request
+REPLY_MAX = 1200    # characters kept of the last reply
+
+# ---------------------------------------------------------------------------- secrets
+# Patterns copied from agentic-toolkit plugins/obsidian/scripts/pipeline_run.py
+# (SECRET_PATTERNS). Matches are redacted in every digest; `sync` scans the staged lines
+# again and holds back any file that still matches.
+_PH = r"(?:<[^>]*>|\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*|\*{3,}|changeme)"
+SECRET_PATTERNS = {
+    "OpenRouter key": r"sk-or-v1-[0-9a-f]{32,}",
+    "Anthropic key": r"sk-ant-[A-Za-z0-9_-]{20,}",
+    "OpenAI-style key": r"\bsk-(?:proj-)?(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z0-9]{20})[A-Za-z0-9_-]{32,}",
+    "GitHub token": r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})",
+    "AWS access key": r"\bAKIA[0-9A-Z]{16}\b",
+    "Google API key": r"\bAIza[0-9A-Za-z_-]{35}\b",
+    "Slack token": r"\bxox[abprs]-[A-Za-z0-9-]{10,}",
+    "private key": r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----",
+    "password assignment": rf"""(?i)pass(?:word|wd)[A-Za-z0-9_]*["']?\s*[:=]\s*(?:(["'])(?!{_PH})(?=\S)((?:(?!\1).)*\S)\1|(?!{_PH}\s*$)([A-Za-z0-9!@#%^&_+=~-]{{3,}})(?=\s*$))""",
+    "assigned secret": r"(?i)\b(?:api[_-]?key|access[_-]?token|secret[_-]?key|auth[_-]?token)\s*[:=]\s*['\"]?(?=[A-Za-z_\-]*\d)[A-Za-z0-9_\-]{24,}",
+    "credential in URL": rf"""(?i)\b[a-z][a-z0-9+.\-]*://[^\s/'"@]+:(?!{_PH}@)[^\s/'"@]+@""",
+}
+_SECRETS = [(n, re.compile(rx, re.M)) for n, rx in SECRET_PATTERNS.items()]
+
+
+def redact(text: str) -> str:
+    for name, rx in _SECRETS:
+        text = rx.sub("[redacted: " + name + "]", text)
+    return text
+
+
+def secret_hit(text: str):
+    for name, rx in _SECRETS:
+        if rx.search(text):
+            return name
+    return None
+
+
+# ---------------------------------------------------------------------------- helpers
+def now_iso() -> str:
+    return dt.datetime.now().astimezone().replace(microsecond=0).isoformat()
+
+
+def to_local(ts) -> str:
+    """ISO string, epoch seconds or epoch ms -> local 'YYYY-MM-DD HH:MM'."""
+    if ts is None or ts == "":
+        return ""
+    try:
+        if isinstance(ts, (int, float)):
+            t = dt.datetime.fromtimestamp(ts / 1000 if ts > 1e11 else ts, dt.timezone.utc)
+        else:
+            s = str(ts).strip().replace(" ", "T", 1)
+            s = re.sub(r"\.(\d+)", lambda m: "." + (m.group(1) + "000000")[:6], s, count=1)
+            if s.endswith("Z"):
+                s = s[:-1] + "+00:00"
+            t = dt.datetime.fromisoformat(s)
+            if t.tzinfo is None:
+                t = t.replace(tzinfo=dt.timezone.utc)
+        return t.astimezone().strftime("%Y-%m-%d %H:%M")
+    except (ValueError, OverflowError, OSError):
+        return ""
+
+
+def home_rel(p) -> str:
+    if not p:
+        return ""
+    s = str(p)
+    if s.startswith("file://"):
+        s = s[7:]
+    h = str(HOME)
+    if s == h:
+        return "~"
+    if s.startswith(h + "/"):
+        return "~/" + s[len(h) + 1:]
+    return s
+
+
+def project_of(cwd: str) -> str:
+    c = home_rel(cwd)
+    if not c:
+        return "unknown"
+    if "/tmp/" in c or c.startswith("/tmp") or "scratchpad" in c:
+        return "scratch"
+    m = re.match(r"~/Developer/([^/]+)", c)
+    if m:
+        return m.group(1)
+    m = re.match(r"~/Documents/([^/]+)", c)
+    if m:
+        return m.group(1)
+    if c == "~":
+        return "home"
+    return Path(c).name or "root"
+
+
+def slug(s: str, n: int = 40) -> str:
+    s = re.sub(r"[^A-Za-z0-9._-]+", "-", s).strip("-.").lower()
+    return s[:n] or "x"
+
+
+def clip(s: str, n: int) -> str:
+    s = s.strip()
+    return s if len(s) <= n else s[:n].rstrip() + " …[" + str(len(s) - n) + " more chars]"
+
+
+_REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
+
+
+def clean_request(text: str):
+    """Return the request as the person typed it, or None when it is not one."""
+    if not text:
+        return None
+    t = _REMINDER.sub("", text).strip()
+    if not t:
+        return None
+    m = re.search(r"<command-name>(.*?)</command-name>", t, re.S)
+    if m:
+        a = re.search(r"<command-args>(.*?)</command-args>", t, re.S)
+        return (m.group(1).strip() + " " + (a.group(1).strip() if a else "")).strip()
+    skip = ("<local-command-", "<task-notification>", "Caveat: The messages below",
+            "[Request interrupted", "<session_context>", "# AGENTS.md instructions",
+            "<environment_context>", "<user_instructions>", "<INSTRUCTIONS>",
+            "<permissions instructions>", "<turn_aborted>", "<user_shell_command>",
+            "This session is being continued from a previous conversation",
+            "<bash-input>", "<bash-stdout>", "<bash-stderr>", "<skill>", "<subagent_notification>",
+            "<recommended_plugins>", "<no retained transcript", "<guardian_", "<app-context>",
+            "<apps_instructions>", "<collaboration_mode>")
+    if t.startswith(skip):
+        return None
+    return t
+
+
+def git(*args, cwd=None, check=False, timeout=120):
+    return subprocess.run(["git", *args], cwd=str(cwd or REPO), capture_output=True,
+                          text=True, check=check, timeout=timeout)
+
+
+def notify(msg: str) -> None:
+    print(msg, file=sys.stderr)
+    if sys.platform == "darwin" and not sys.stdout.isatty():
+        subprocess.run(["osascript", "-e", 'display notification "' + msg.replace('"', "'")[:200]
+                        + '" with title "agent-log"'], capture_output=True)
+
+
+def load_json(p: Path, default):
+    try:
+        return json.loads(p.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+# ---------------------------------------------------------------------------- session model
+def new_session(agent, sid, source):
+    return {"agent": agent, "id": str(sid), "cwd": "", "started": "", "updated": "", "model": "",
+            "title": "", "requests": [], "reply": "", "files": [], "source": source,
+            "tags": [], "note": ""}
+
+
+def add_request(s, ts, text):
+    t = clean_request(text)
+    if t:
+        s["requests"].append((to_local(ts), t))
+
+
+def finish(s):
+    if not s["started"] and s["requests"]:
+        s["started"] = s["requests"][0][0]
+    if not s["updated"]:
+        s["updated"] = s["started"]
+    c = s["cwd"]
+    if project_of(c) == "scratch":
+        s["tags"].append("spawned")
+    if len(s["requests"]) == 1 and s["requests"][0][1].strip().lower().rstrip(".!") in (
+            "hi", "ok", "hello", "test", "reply with just: ok", "reply with exactly: ok", "say ok"):
+        s["tags"].append("smoke-test")
+    return s
+
+
+def text_parts(content):
+    if isinstance(content, str):
+        return [content]
+    out = []
+    if isinstance(content, list):
+        for c in content:
+            if isinstance(c, dict) and c.get("type") in ("text", "input_text", "output_text", None) \
+                    and isinstance(c.get("text"), str):
+                out.append(c["text"])
+            elif isinstance(c, str):
+                out.append(c)
+    return out
+
+
+def jsonl(path):
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                yield json.loads(line)
+            except ValueError:
+                continue
+
+
+# ---------------------------------------------------------------------------- readers
+def read_claude(path: Path):
+    s = new_session("claude", path.stem, home_rel(path))
+    files = []
+    for o in jsonl(path):
+        t = o.get("type")
+        if t in ("summary", "custom-title", "ai-title"):
+            s["title"] = o.get("summary") or o.get("customTitle") or o.get("aiTitle") or s["title"]
+            continue
+        if o.get("isSidechain"):
+            continue
+        ts = o.get("timestamp")
+        if ts:
+            s["started"] = s["started"] or to_local(ts)
+            s["updated"] = to_local(ts) or s["updated"]
+        if o.get("cwd") and not s["cwd"]:
+            s["cwd"] = o["cwd"]
+        if o.get("entrypoint") and o["entrypoint"] != "cli" and "headless" not in s["tags"]:
+            s["tags"].append("headless")
+        msg = o.get("message") or {}
+        if t == "user" and not o.get("isMeta") and not o.get("isCompactSummary"):
+            content = msg.get("content")
+            if isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result"
+                                                 for c in content):
+                continue
+            for txt in text_parts(content):
+                add_request(s, ts, txt)
+        elif t == "assistant":
+            s["model"] = msg.get("model") or s["model"]
+            for c in msg.get("content") or []:
+                if not isinstance(c, dict):
+                    continue
+                if c.get("type") == "text" and c.get("text", "").strip():
+                    s["reply"] = c["text"]
+                elif c.get("type") == "tool_use" and c.get("name") in ("Edit", "Write", "MultiEdit",
+                                                                     "NotebookEdit"):
+                    fp = (c.get("input") or {}).get("file_path") or (c.get("input") or {}).get("notebook_path")
+                    if fp and home_rel(fp) not in files:
+                        files.append(home_rel(fp))
+    if s["model"] == "<synthetic>":
+        s["model"] = ""
+    s["files"] = files
+    return [finish(s)]
+
+
+def read_codex(path: Path):
+    s = new_session("codex", path.stem, home_rel(path))
+    ev_reqs, item_reqs = [], []
+    for o in jsonl(path):
+        t, p = o.get("type"), o.get("payload") or {}
+        ts = o.get("timestamp")
+        if ts:
+            s["started"] = s["started"] or to_local(ts)
+            s["updated"] = to_local(ts) or s["updated"]
+        if t == "session_meta":
+            s["id"] = p.get("id") or p.get("session_id") or s["id"]
+            s["cwd"] = p.get("cwd") or s["cwd"]
+            if p.get("timestamp"):
+                s["started"] = to_local(p["timestamp"])
+            if isinstance(p.get("source"), dict):   # subagents (guardian reviews etc.)
+                return []
+            orig = str(p.get("originator") or "")
+            if "exec" in orig or p.get("source") == "exec":
+                s["tags"].append("headless")
+            if p.get("thread_source") not in (None, "user"):
+                s["tags"].append(str(p["thread_source"]))
+        elif t == "turn_context":
+            s["model"] = p.get("model") or s["model"]
+            s["cwd"] = s["cwd"] or p.get("cwd") or ""
+        elif t == "event_msg" and p.get("type") == "thread_settings_applied":
+            s["model"] = (p.get("thread_settings") or {}).get("model") or s["model"]
+        elif t == "event_msg" and p.get("type") == "user_message":
+            ev_reqs.append((ts, p.get("message") or ""))
+        elif t == "event_msg" and p.get("type") == "agent_message" and p.get("message"):
+            s["reply"] = p["message"]
+        elif t == "response_item" and p.get("type") == "message":
+            if p.get("role") == "user":
+                for txt in text_parts(p.get("content")):
+                    item_reqs.append((ts, txt))
+            elif p.get("role") == "assistant":
+                txt = "\n".join(text_parts(p.get("content"))).strip()
+                if txt:
+                    s["reply"] = txt
+    for ts, txt in (ev_reqs or item_reqs):
+        add_request(s, ts, txt)
+    return [finish(s)]
+
+
+def read_gemini(path: Path):
+    root = path.parent.parent / ".project_root"
+    cwd = root.read_text().strip() if root.exists() else ""
+    s = new_session("gemini", path.stem, home_rel(path))
+    s["cwd"] = cwd
+    msgs = []
+    if path.suffix == ".json":
+        d = load_json(path, {})
+        s["id"] = d.get("sessionId") or s["id"]
+        s["started"], s["updated"] = to_local(d.get("startTime")), to_local(d.get("lastUpdated"))
+        msgs = d.get("messages") or []
+    else:
+        for o in jsonl(path):
+            if "sessionId" in o and "type" not in o:
+                s["id"] = o.get("sessionId") or s["id"]
+                s["started"] = to_local(o.get("startTime"))
+                s["updated"] = to_local(o.get("lastUpdated")) or s["updated"]
+            else:
+                msgs.append(o)
+    for m in msgs:
+        ts = m.get("timestamp")
+        if ts:
+            s["updated"] = max(s["updated"], to_local(ts))
+        if m.get("type") == "user":
+            for txt in text_parts(m.get("content")):
+                add_request(s, ts, txt)
+        elif m.get("type") in ("gemini", "model", "assistant"):
+            txt = "\n".join(text_parts(m.get("content"))).strip()
+            if txt:
+                s["reply"] = txt
+            s["model"] = m.get("model") or s["model"]
+    return [finish(s)]
+
+
+def read_pi(path: Path):
+    s = new_session("pi", path.stem, home_rel(path))
+    for o in jsonl(path):
+        ts = o.get("timestamp")
+        if o.get("type") == "session":
+            s["id"], s["cwd"], s["started"] = o.get("id") or s["id"], o.get("cwd") or "", to_local(ts)
+            continue
+        if ts:
+            s["updated"] = to_local(ts) or s["updated"]
+        if o.get("type") == "model_change":
+            s["model"] = o.get("modelId") or s["model"]
+        m = o.get("message") or {}
+        if o.get("type") == "message" and m.get("role") == "user":
+            for txt in text_parts(m.get("content")):
+                add_request(s, ts, txt)
+        elif o.get("type") == "message" and m.get("role") == "assistant":
+            txt = "\n".join(text_parts(m.get("content"))).strip()
+            if txt:
+                s["reply"] = txt
+    return [finish(s)]
+
+
+def ro_db(path: Path):
+    return sqlite3.connect("file:" + str(path) + "?mode=ro", uri=True, timeout=5)
+
+
+def read_opencode(db: Path, known: dict):
+    """Yield (key, fingerprint, loader) for each top-level OpenCode session."""
+    con = ro_db(db)
+    try:
+        rows = con.execute("select id, directory, title, time_created, time_updated, model "
+                           "from session where parent_id is null").fetchall()
+    finally:
+        con.close()
+    for sid, directory, title, created, updated, model in rows:
+        def load(sid=sid, directory=directory, title=title, created=created, updated=updated, model=model):
+            s = new_session("opencode", sid, home_rel(db))
+            s["cwd"], s["title"] = directory, title or ""
+            s["started"], s["updated"] = to_local(created), to_local(updated)
+            if model:
+                try:
+                    mj = json.loads(model)
+                    s["model"] = mj.get("modelID") or mj.get("id") or str(model)
+                except ValueError:
+                    s["model"] = str(model)
+            c = ro_db(db)
+            try:
+                msgs = c.execute("select id, time_created, data from message where session_id=? "
+                                 "order by time_created, id", (sid,)).fetchall()
+                for mid, mt, mdata in msgs:
+                    md = json.loads(mdata or "{}")
+                    role = md.get("role")
+                    if md.get("modelID"):
+                        s["model"] = md["modelID"]
+                    texts = []
+                    for (pdata,) in c.execute("select data from part where message_id=? order by id", (mid,)):
+                        pd = json.loads(pdata or "{}")
+                        if pd.get("type") == "text" and not pd.get("synthetic") and pd.get("text"):
+                            texts.append(pd["text"])
+                    if role == "user":
+                        for txt in texts:
+                            add_request(s, mt, txt)
+                    elif role == "assistant" and texts:
+                        s["reply"] = "\n".join(texts)
+            finally:
+                c.close()
+            return [finish(s)]
+        yield "opencode:" + str(db) + ":" + sid, str(updated), load
+
+
+def read_agy(db: Path):
+    """agy keeps each turn as protobuf; its summary table gives title, first request, workspace."""
+    con = ro_db(db)
+    try:
+        rows = con.execute("select conversation_id, title, preview, workspace_uris, last_modified_time, "
+                           "last_user_input_time, step_count, nesting_depth from conversation_summaries"
+                           ).fetchall()
+    finally:
+        con.close()
+    for cid, title, preview, ws, modified, last_input, steps, depth in rows:
+        if depth:
+            continue
+        def load(cid=cid, title=title, preview=preview, ws=ws, modified=modified, steps=steps):
+            s = new_session("agy", cid, home_rel(db))
+            try:
+                uris = json.loads(ws or "[]")
+            except ValueError:
+                uris = []
+            s["cwd"] = uris[0][7:] if uris and str(uris[0]).startswith("file://") else ""
+            s["title"] = title or ""
+            s["started"] = s["updated"] = to_local(modified)
+            add_request(s, modified, preview or "")
+            s["note"] = ("agy stores each turn as protobuf; only the first request is recorded ("
+                         + str(steps) + " steps).")
+            return [finish(s)]
+        yield "agy:" + cid, str(modified) + ":" + str(steps), load
+
+
+def file_sources():
+    """(agent, path, reader) for every file-based session log on this machine."""
+    out = []
+    for p in glob.glob(str(HOME / ".claude/projects/*/*.jsonl")):
+        if not Path(p).name.startswith("agent-"):
+            out.append(("claude", Path(p), read_claude))
+    for pat in (".codex/sessions/**/rollout-*.jsonl", ".codex/archived_sessions/**/rollout-*.jsonl"):
+        for p in glob.glob(str(HOME / pat), recursive=True):
+            out.append(("codex", Path(p), read_codex))
+    for pat in (".gemini/tmp/*/chats/session-*.json", ".gemini/tmp/*/chats/session-*.jsonl"):
+        for p in glob.glob(str(HOME / pat)):
+            out.append(("gemini", Path(p), read_gemini))
+    for p in glob.glob(str(HOME / ".pi/agent/sessions/*/*.jsonl")):
+        out.append(("pi", Path(p), read_pi))
+    return out
+
+
+# ---------------------------------------------------------------------------- digest
+def digest_path(s) -> Path:
+    day = (s["started"] or s["updated"] or "0000-00-00")[:10]
+    return (REPO / "sessions" / HOST / s["agent"] / day[:7]
+            / (day + "-" + slug(project_of(s["cwd"]), 30) + "-" + slug(s["id"], 60)[-8:] + ".md"))
+
+
+def yaml_str(v: str) -> str:
+    return json.dumps(v, ensure_ascii=False)
+
+
+def render(s) -> str:
+    reqs = s["requests"]
+    title = s["title"] or (reqs[0][1].splitlines()[0][:80] if reqs else "(no requests)")
+    fm = [
+        "---",
+        "agent: " + s["agent"],
+        "host: " + HOST,
+        "project: " + yaml_str(project_of(s["cwd"])),
+        "cwd: " + yaml_str(home_rel(s["cwd"])),
+        "session_id: " + yaml_str(s["id"]),
+        "started: " + yaml_str(s["started"]),
+        "updated: " + yaml_str(s["updated"]),
+        "model: " + yaml_str(s["model"] or ""),
+        "requests: " + str(len(reqs)),
+        "title: " + yaml_str(redact(title)),
+        "source: " + yaml_str(HOST + ":" + s["source"]),
+        "tags: [" + ", ".join(["agent/" + s["agent"], "host/" + HOST] + s["tags"]) + "]",
+        "---",
+        "",
+        "# " + redact(title).replace("\n", " "),
+        "",
+        "**" + s["agent"] + "** on **" + HOST + "** in `" + (home_rel(s["cwd"]) or "?") + "` · "
+        + s["started"] + " → " + s["updated"] + (" · " + s["model"] if s["model"] else ""),
+        "",
+    ]
+    if s["note"]:
+        fm += ["_" + s["note"] + "_", ""]
+    fm += ["## Requests", ""]
+    for i, (ts, txt) in enumerate(reqs, 1):
+        fm.append("### " + str(i) + " · " + ts)
+        fm.append("")
+        fm += ["> " + line for line in redact(clip(txt, REQ_MAX)).splitlines()]
+        fm.append("")
+    if s["reply"]:
+        fm += ["## Last reply", ""] + ["> " + line for line in redact(clip(s["reply"], REPLY_MAX)).splitlines()] + [""]
+    if s["files"]:
+        fm += ["## Files edited", ""] + ["- `" + f + "`" for f in s["files"][:60]]
+        if len(s["files"]) > 60:
+            fm.append("- … and " + str(len(s["files"]) - 60) + " more")
+        fm.append("")
+    return "\n".join(fm)
+
+
+def write_if_changed(path: Path, text: str) -> bool:
+    try:
+        if path.read_text() == text:
+            return False
+    except OSError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(text)
+    tmp.replace(path)
+    return True
+
+
+def drop_output(outputs: dict, key: str):
+    old = outputs.pop(key, None)
+    if old and (REPO / old).exists():
+        (REPO / old).unlink()
+
+
+def write_session(s, outputs: dict, key: str, stats: dict):
+    if not s["requests"]:
+        stats["empty"] += 1
+        drop_output(outputs, key)
+        return
+    p = digest_path(s)
+    old = outputs.get(key)
+    if old and old != str(p.relative_to(REPO)) and (REPO / old).exists():
+        (REPO / old).unlink()
+    outputs[key] = str(p.relative_to(REPO))
+    if write_if_changed(p, render(s)):
+        stats["written"] += 1
+        stats["by_agent"][s["agent"]] = stats["by_agent"].get(s["agent"], 0) + 1
+
+
+def collect(force: bool = False) -> dict:
+    CACHE.mkdir(parents=True, exist_ok=True)
+    state = {} if force else load_json(STATE_FILE, {})
+    seen = state.get("seen", {})
+    outputs = state.get("outputs", {})
+    stats = {"written": 0, "unchanged": 0, "empty": 0, "errors": [], "by_agent": {}}
+
+    for agent, path, reader in file_sources():
+        key = agent + ":" + str(path)
+        try:
+            st = path.stat()
+            fp = str(st.st_size) + ":" + str(int(st.st_mtime))
+            if seen.get(key) == fp:
+                stats["unchanged"] += 1
+                continue
+            sessions = reader(path)
+            if not sessions:
+                drop_output(outputs, key)
+            for s in sessions:
+                write_session(s, outputs, key, stats)
+            seen[key] = fp
+        except Exception as e:  # one unreadable log must not stop the others
+            stats["errors"].append(agent + " " + home_rel(path) + ": " + type(e).__name__ + ": " + str(e)[:120])
+
+    dbs = [(read_opencode, HOME / ".local/share/opencode/opencode.db")]
+    for d in (".gemini/antigravity", ".gemini/antigravity-cli"):
+        dbs.append((read_agy, HOME / d / "conversation_summaries.db"))
+    items = {}
+    for reader, db in dbs:
+        if not db.exists():
+            continue
+        try:
+            got = list(reader(db, None) if reader is read_opencode else reader(db))
+        except Exception as e:
+            stats["errors"].append(home_rel(db) + ": " + type(e).__name__ + ": " + str(e)[:120])
+            continue
+        for key, fp, load in got:   # agy keeps a conversation in two stores: take the newer
+            if key not in items or fp > items[key][0]:
+                items[key] = (fp, load)
+    for key, (fp, load) in items.items():
+        if seen.get(key) == fp:
+            stats["unchanged"] += 1
+            continue
+        try:
+            for s in load():
+                write_session(s, outputs, key, stats)
+            seen[key] = fp
+        except Exception as e:
+            stats["errors"].append(key + ": " + type(e).__name__ + ": " + str(e)[:120])
+
+    stats["imported_handoffs"] = sweep_handoffs()
+    STATE_FILE.write_text(json.dumps({"seen": seen, "outputs": outputs}, indent=0))
+    return stats
+
+
+# ---------------------------------------------------------------------------- handoffs
+def sweep_handoffs() -> int:
+    """Copy handoffs that the handoff plugin (or anyone) left in repos into the log."""
+    n = 0
+    pats = ["Developer/*/_handoff/*.md", "Developer/*/.claude/worktrees/*/_handoff/*.md",
+            "Developer/*/.worktrees/*/_handoff/*.md", "Documents/TheVoid/_handoff/*.md"]
+    for pat in pats:
+        for p in glob.glob(str(HOME / pat)):
+            p = Path(p)
+            if p.name.startswith(".") or p.name == "HANDOFF.md" or p.is_symlink():
+                continue
+            proj = project_of(str(p.parent.parent))
+            if "/worktrees/" in str(p):
+                proj = proj + "--" + p.parent.parent.name
+            dest = REPO / "handoffs" / HOST / "imported" / slug(proj, 60) / p.name
+            try:
+                text = p.read_text(errors="replace")
+            except OSError:
+                continue
+            fm = frontmatter(p)
+            created = fm.get("created") or fm.get("date") or \
+                dt.datetime.fromtimestamp(p.stat().st_mtime).replace(microsecond=0).isoformat()
+            extra = ["type: handoff", "host: " + HOST, "project: " + yaml_str(proj),
+                     "created: " + yaml_str(str(created)), "imported_from: " + yaml_str(HOST + ":" + home_rel(p))]
+            extra = [x for x in extra if x.split(":", 1)[0] not in fm or x.startswith(("host", "imported_from"))]
+            if text.startswith("---\n"):
+                body = "---\n" + "\n".join(extra) + "\n" + text[4:]
+            else:
+                body = "---\n" + "\n".join(extra) + "\n---\n\n" + text
+            body = redact(body)
+            if write_if_changed(dest, body):
+                n += 1
+    return n
+
+
+def git_info(cwd: Path) -> dict:
+    info = {}
+    r = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=str(cwd), capture_output=True, text=True)
+    if r.returncode != 0:
+        return info
+    top = Path(r.stdout.strip())
+    info["repo"] = home_rel(top)
+    for k, args in (("branch", ["rev-parse", "--abbrev-ref", "HEAD"]),
+                    ("commit", ["log", "-1", "--format=%h %s"])):
+        r = subprocess.run(["git", *args], cwd=str(top), capture_output=True, text=True)
+        info[k] = r.stdout.strip()
+    r = subprocess.run(["git", "status", "--porcelain"], cwd=str(top), capture_output=True, text=True)
+    info["uncommitted"] = str(len([x for x in r.stdout.splitlines() if x.strip()]))
+    r = subprocess.run(["git", "rev-list", "--count", "@{u}..HEAD"], cwd=str(top), capture_output=True, text=True)
+    info["unpushed"] = r.stdout.strip() if r.returncode == 0 else "no upstream"
+    return info
+
+
+def cmd_handoff(a) -> int:
+    body = Path(a.file).read_text() if a.file else sys.stdin.read()
+    if not body.strip():
+        print("agent-log handoff: empty body (pass it on stdin or with --file)", file=sys.stderr)
+        return 2
+    cwd = Path(a.cwd or os.getcwd())
+    proj = project_of(str(cwd))
+    stream = slug(a.stream or proj, 40)
+    stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M")
+    gi = git_info(cwd)
+    dest = REPO / "handoffs" / HOST / (stamp + "-" + slug(proj, 30) + "-" + stream + ".md")
+    head = ["---", "type: handoff", "host: " + HOST, "agent: " + yaml_str(a.agent or detect_agent()),
+            "project: " + yaml_str(proj), "stream: " + yaml_str(stream), "cwd: " + yaml_str(home_rel(cwd)),
+            "created: " + yaml_str(now_iso()), "title: " + yaml_str(redact(a.title))]
+    for k in ("repo", "branch", "commit", "uncommitted", "unpushed"):
+        if k in gi:
+            head.append(k + ": " + yaml_str(gi[k]))
+    head += ["tags: [handoff, host/" + HOST + "]", "---", "", "# " + redact(a.title), ""]
+    write_if_changed(dest, "\n".join(head) + redact(body).rstrip() + "\n")
+    print(str(dest))
+    if gi.get("uncommitted", "0") != "0" or gi.get("unpushed", "0") not in ("0", ""):
+        print("note: " + gi.get("repo", "") + " has " + gi.get("uncommitted", "?") + " uncommitted files and "
+              + gi.get("unpushed", "?") + " unpushed commits; another machine will not see them.",
+              file=sys.stderr)
+    return 0 if a.no_sync else sync(quiet=True)
+
+
+def detect_agent() -> str:
+    env = os.environ
+    if env.get("CLAUDECODE") or env.get("CLAUDE_CODE_ENTRYPOINT"):
+        return "claude"
+    if env.get("CODEX_HOME") or env.get("CODEX_SANDBOX") or env.get("CODEX_THREAD_ID"):
+        return "codex"
+    if env.get("OPENCODE") or env.get("OPENCODE_BIN_PATH"):
+        return "opencode"
+    if env.get("GEMINI_CLI"):
+        return "gemini"
+    if env.get("PI_CODING_AGENT") or env.get("PI_SESSION_ID"):
+        return "pi"
+    return env.get("AGENT_NAME", "unknown")
+
+
+def frontmatter(path: Path) -> dict:
+    out = {}
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            if f.readline().strip() != "---":
+                return out
+            for line in f:
+                line = line.rstrip("\n")
+                if line == "---":
+                    break
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    v = v.strip()
+                    if v.startswith('"'):
+                        try:
+                            v = json.loads(v)
+                        except ValueError:
+                            pass
+                    out[k.strip()] = v
+    except OSError:
+        pass
+    return out
+
+
+def cmd_resume(a) -> int:
+    pull(quiet=True)
+    proj = a.project or project_of(os.getcwd())
+    cands = []
+    for p in glob.glob(str(REPO / "handoffs/**/*.md"), recursive=True):
+        p = Path(p)
+        fm = frontmatter(p)
+        pj = fm.get("project") or p.parent.name.split("--")[0]
+        if slug(pj, 60) != slug(proj, 60) and proj != "*":
+            continue
+        when = fm.get("created") or dt.datetime.fromtimestamp(p.stat().st_mtime).isoformat()
+        cands.append((when, p))
+    if not cands:
+        print("no handoff for project " + proj + " (agent-log resume '*' lists every project)")
+        return 0
+    cands.sort()
+    when, p = cands[-1]
+    print("# latest handoff for " + proj + ": " + str(p.relative_to(REPO)) + "\n")
+    print(p.read_text())
+    if len(cands) > 1:
+        print("\nearlier: " + ", ".join(str(c[1].relative_to(REPO)) for c in cands[-4:-1]))
+    return 0
+
+
+# ---------------------------------------------------------------------------- notes
+def cmd_note(a) -> int:
+    text = " ".join(a.text).strip()
+    if not text:
+        print("agent-log note: nothing to note", file=sys.stderr)
+        return 2
+    day = dt.datetime.now().strftime("%Y-%m-%d")
+    p = REPO / "worklog" / HOST / (day + ".md")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if not p.exists():
+        p.write_text("---\nhost: " + HOST + "\ndate: " + day + "\ntags: [worklog, host/" + HOST + "]\n---\n\n# "
+                     + HOST + " · " + day + "\n\n")
+    line = ("- " + dt.datetime.now().strftime("%H:%M") + " · " + (a.agent or detect_agent()) + " · "
+            + project_of(os.getcwd()) + " — " + redact(text.replace("\n", " ")) + "\n")
+    with open(p, "a") as f:
+        f.write(line)
+    print(line.strip())
+    return 0 if a.no_sync else sync(quiet=True, collect_first=False)
+
+
+# ---------------------------------------------------------------------------- git sync
+def pull(quiet=False) -> bool:
+    if not (REPO / ".git").exists():
+        return False
+    r = git("pull", "--rebase", "--autostash", "-q", timeout=60)
+    if r.returncode != 0 and not quiet:
+        print("pull failed: " + r.stderr.strip()[:300], file=sys.stderr)
+    return r.returncode == 0
+
+
+def held_back() -> list:
+    """Unstage any staged file whose added lines still match a secret pattern."""
+    r = git("diff", "--cached", "-U0", "--no-color")
+    held, cur = [], None
+    for line in r.stdout.splitlines():
+        if line.startswith("+++ b/"):
+            cur = line[6:]
+        elif line.startswith("+") and not line.startswith("+++") and cur and cur not in held:
+            if secret_hit(line[1:]):
+                held.append(cur)
+    for f in held:
+        git("reset", "-q", "HEAD", "--", f)
+    return held
+
+
+def sync(quiet=False, collect_first=True, pull_vault=False) -> int:
+    CACHE.mkdir(parents=True, exist_ok=True)
+    lock = open(CACHE / "lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        if not quiet:
+            print("another agent-log sync is running")
+        return 0
+    status = {"time": now_iso(), "host": HOST}
+    try:
+        if not (REPO / ".git").exists():
+            print("agent-log: no repo at " + str(REPO), file=sys.stderr)
+            return 1
+        pull(quiet=True)
+        if collect_first:
+            st = collect()
+            status.update({k: st[k] for k in ("written", "unchanged", "empty", "by_agent", "imported_handoffs")})
+            status["errors"] = st["errors"][:20]
+        own = [d + "/" + HOST for d in ("sessions", "handoffs", "worklog") if (REPO / d / HOST).exists()]
+        if own:
+            git("add", "-A", "--", *own)
+        held = held_back()
+        status["held"] = held
+        if held:
+            notify("agent-log held back " + str(len(held)) + " file(s) with key-shaped text: " + held[0])
+        staged = git("diff", "--cached", "--name-only").stdout.split()
+        if staged:
+            git("commit", "-q", "-m", "agent-log: " + HOST + " " + str(len(staged)) + " file(s)")
+        r = git("pull", "--rebase", "--autostash", "-q", timeout=60)
+        if r.returncode != 0:
+            git("rebase", "--abort")
+            status["error"] = "pull: " + r.stderr.strip()[:200]
+            notify("agent-log: pull failed on " + HOST + " (" + status["error"] + ")")
+        else:
+            ahead = git("rev-list", "--count", "@{u}..HEAD").stdout.strip()
+            if ahead not in ("", "0"):
+                r = git("push", "-q", timeout=90)
+                if r.returncode != 0:
+                    status["error"] = "push: " + r.stderr.strip()[:200]
+                    notify("agent-log: push failed on " + HOST)
+        status["committed"] = len(staged)
+        if pull_vault and (VAULT / ".git").exists():
+            r = git("pull", "--ff-only", "-q", cwd=VAULT, timeout=300)
+            status["vault_pull"] = "ok" if r.returncode == 0 else r.stderr.strip()[:200]
+        STATUS_FILE.write_text(json.dumps(status, indent=1))
+        if not quiet:
+            print(json.dumps(status, indent=1))
+        return 1 if status.get("error") else 0
+    finally:
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        lock.close()
+
+
+# ---------------------------------------------------------------------------- ctx
+def cmd_ctx(a) -> int:
+    if not a.no_pull:
+        pull(quiet=True)
+    cutoff = (dt.datetime.now() - dt.timedelta(days=a.days)).strftime("%Y-%m-%d")
+    rows = []
+    for p in glob.glob(str(REPO / "sessions/*/*/*/*.md")):
+        p = Path(p)
+        fm = frontmatter(p)
+        upd = fm.get("updated", "")
+        if upd < cutoff:
+            continue
+        tags = fm.get("tags", "")
+        if not a.all and ("spawned" in tags or "smoke-test" in tags or "headless" in tags):
+            continue
+        if a.host and fm.get("host") != a.host:
+            continue
+        if a.agent and fm.get("agent") != a.agent:
+            continue
+        if a.project and a.project.lower() not in fm.get("project", "").lower():
+            continue
+        if a.text:
+            body = p.read_text(errors="replace").lower()
+            if not all(t.lower() in body for t in a.text):
+                continue
+        rows.append((upd, fm, p))
+    rows.sort(key=lambda r: r[0], reverse=True)
+    print("Sessions (" + str(len(rows)) + " since " + cutoff + ", newest first; --all adds spawned/headless)")
+    for upd, fm, p in rows[:a.n]:
+        print("  " + upd + "  " + fm.get("host", "?").ljust(6) + " " + fm.get("agent", "?").ljust(8) + " "
+              + fm.get("project", "?")[:22].ljust(22) + " " + fm.get("requests", "?").rjust(3) + "  "
+              + fm.get("title", "")[:70])
+        if a.paths:
+            print("      " + str(p.relative_to(REPO)))
+    hs = []
+    for p in glob.glob(str(REPO / "handoffs/**/*.md"), recursive=True):
+        p = Path(p)
+        fm = frontmatter(p)
+        when = fm.get("created", "")[:16].replace("T", " ") or dt.datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+        if when[:10] < cutoff:
+            continue
+        if a.project and a.project.lower() not in str(p).lower():
+            continue
+        hs.append((when, p, fm))
+    hs.sort(key=lambda h: h[0], reverse=True)
+    if hs:
+        print("\nHandoffs")
+        for when, p, fm in hs[:8]:
+            print("  " + when + "  " + str(p.relative_to(REPO)))
+    notes = []
+    for p in sorted(glob.glob(str(REPO / "worklog/*/*.md"))):
+        if Path(p).stem < cutoff:
+            continue
+        host = Path(p).parent.name
+        for line in Path(p).read_text(errors="replace").splitlines():
+            if line.startswith("- "):
+                if a.project and a.project.lower() not in line.lower():
+                    continue
+                notes.append((Path(p).stem + " " + line[2:7], host, line[2:]))
+    notes.sort(reverse=True)
+    if notes:
+        print("\nWorklog")
+        for when, host, line in notes[:15]:
+            print("  " + when[:10] + " " + host.ljust(6) + " " + line[:120])
+    print("\nlog: " + str(REPO) + "  (read a session: open the file; `agent-log ctx --paths` shows paths)")
+    return 0
+
+
+def cmd_status(a) -> int:
+    st = load_json(STATUS_FILE, None)
+    if not st:
+        print("agent-log has not synced on " + HOST + " yet")
+        return 0
+    print(json.dumps(st, indent=1))
+    return 0
+
+
+# ---------------------------------------------------------------------------- main
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="agent-log", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd")
+    c = sub.add_parser("ctx", help="recent work on every machine")
+    c.add_argument("text", nargs="*", help="only sessions containing all these words")
+    c.add_argument("-n", type=int, default=25)
+    c.add_argument("--days", type=int, default=7)
+    c.add_argument("--host")
+    c.add_argument("--agent")
+    c.add_argument("--project")
+    c.add_argument("--all", action="store_true", help="include spawned, headless and smoke-test sessions")
+    c.add_argument("--paths", action="store_true")
+    c.add_argument("--no-pull", action="store_true")
+    n = sub.add_parser("note", help="add a line to this machine's worklog")
+    n.add_argument("text", nargs="+")
+    n.add_argument("--agent")
+    n.add_argument("--no-sync", action="store_true")
+    h = sub.add_parser("handoff", help="write a handoff (body on stdin or --file)")
+    h.add_argument("--title", required=True)
+    h.add_argument("--stream")
+    h.add_argument("--file")
+    h.add_argument("--agent")
+    h.add_argument("--cwd")
+    h.add_argument("--no-sync", action="store_true")
+    r = sub.add_parser("resume", help="print the latest handoff for a project")
+    r.add_argument("project", nargs="?")
+    co = sub.add_parser("collect", help="refresh digests from every agent's session store")
+    co.add_argument("--force", action="store_true", help="re-read every log")
+    s = sub.add_parser("sync", help="collect, commit this host's files, pull, push")
+    s.add_argument("--pull-vault", action="store_true", help="also fast-forward ~/Documents/TheVoid")
+    s.add_argument("-q", "--quiet", action="store_true")
+    sub.add_parser("status", help="what the last sync did")
+    a = ap.parse_args()
+    if a.cmd == "ctx":
+        return cmd_ctx(a)
+    if a.cmd == "note":
+        return cmd_note(a)
+    if a.cmd == "handoff":
+        return cmd_handoff(a)
+    if a.cmd == "resume":
+        return cmd_resume(a)
+    if a.cmd == "collect":
+        st = collect(force=a.force)
+        print(json.dumps(st, indent=1))
+        return 0
+    if a.cmd == "sync":
+        return sync(quiet=a.quiet, pull_vault=a.pull_vault)
+    if a.cmd == "status":
+        return cmd_status(a)
+    ap.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

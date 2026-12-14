@@ -1,0 +1,9 @@
+[Unit]
+Description=Collect agent sessions into ~/Documents/AgentLog and sync it (schedule)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target
