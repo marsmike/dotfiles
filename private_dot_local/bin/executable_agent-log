@@ -224,10 +224,20 @@ def finish(s):
     c = s["cwd"]
     if project_of(c) == "scratch":
         s["tags"].append("spawned")
-    if len(s["requests"]) == 1 and s["requests"][0][1].strip().lower().rstrip(".!") in (
+    reqs = [t for _, t in s["requests"]]
+    if len(reqs) == 1 and reqs[0].strip().lower().rstrip(".!") in (
             "hi", "ok", "hello", "test", "reply with just: ok", "reply with exactly: ok", "say ok"):
         s["tags"].append("smoke-test")
+    elif len(reqs) == 1 and len(reqs[0]) < 600 and _PROBE.search(reqs[0]):
+        s["tags"].append("probe")        # a scripted check: "List ONLY …", "Reply with exactly …"
+    if reqs and all(_SLASH.match(t) for t in reqs):
+        s["tags"].append("command-only")  # nothing but /clear, /model, …
     return s
+
+
+_PROBE = re.compile(r"^\s*(reply|respond|answer|say|list|run these|return|print|output|use only|name)\b"
+                    r".*\b(only|exactly|just)\b", re.I | re.S)
+_SLASH = re.compile(r"^/[\w:-]+(\s+\S.{0,60})?$", re.S)
 
 
 def text_parts(content):
@@ -413,21 +423,27 @@ def read_opencode(db: Path, known: dict):
         rows = []
         if "session_v2" in tables:
             rows += [("v2",) + tuple(r) for r in con.execute(
-                "select id, directory, title, time_created, time_updated, model from session_v2 "
+                "select id, directory, title, time_created, time_updated, model, permission from session_v2 "
                 "where parent_id is null")]
         if "session" in tables:
             have = {r[1] for r in rows}
             cols = {r[1] for r in con.execute("pragma table_info(session)")}
             rows += [("v1",) + tuple(r) for r in con.execute(
                 "select id, directory, title, time_created, time_updated, "
-                + ("model" if "model" in cols else "null") + " from session "
+                + ("model" if "model" in cols else "null") + ", "
+                + ("permission" if "permission" in cols else "null") + " from session "
                 "where parent_id is null") if r[0] not in have]
     finally:
         con.close()
-    for ver, sid, directory, title, created, updated, model in rows:
-        def load(ver=ver, sid=sid, directory=directory, title=title, created=created, updated=updated, model=model):
+    for ver, sid, directory, title, created, updated, model, perm in rows:
+        def load(ver=ver, sid=sid, directory=directory, title=title, created=created, updated=updated, model=model,
+                 perm=perm):
             s = new_session("opencode", sid, home_rel(db))
             s["cwd"], s["title"] = directory, title or ""
+            if perm or (title or "").startswith("New session - "):   # `opencode run` from a script
+                s["tags"].append("headless")
+                if (title or "").startswith("New session - "):
+                    s["title"] = ""
             s["started"], s["updated"] = to_local(created), to_local(updated)
             if model:
                 try:
@@ -535,7 +551,8 @@ def yaml_str(v: str) -> str:
 
 def render(s) -> str:
     reqs = s["requests"]
-    title = s["title"] or (reqs[0][1].splitlines()[0][:80] if reqs else "(no requests)")
+    typed = [t for _, t in reqs if not _SLASH.match(t)] or [t for _, t in reqs]
+    title = s["title"] or (typed[0].strip().splitlines()[0][:80] if typed else "(no requests)")
     fm = [
         "---",
         "agent: " + s["agent"],
@@ -1046,7 +1063,7 @@ def cmd_ctx(a) -> int:
         if upd < cutoff:
             continue
         tags = fm.get("tags", "")
-        if not a.all and ("spawned" in tags or "smoke-test" in tags or "headless" in tags):
+        if not a.all and any(t in tags for t in ("spawned", "smoke-test", "headless", "probe", "command-only")):
             continue
         if a.host and fm.get("host") != a.host:
             continue
@@ -1060,7 +1077,7 @@ def cmd_ctx(a) -> int:
                 continue
         rows.append((upd, fm, p))
     rows.sort(key=lambda r: r[0], reverse=True)
-    print("Sessions (" + str(len(rows)) + " since " + cutoff + ", newest first; --all adds spawned/headless)")
+    print("Sessions (" + str(len(rows)) + " since " + cutoff + ", newest first; --all adds scripted, test and command-only sessions)")
     for upd, fm, p in rows[:a.n]:
         print("  " + upd + "  " + fm.get("host", "?").ljust(6) + " " + fm.get("agent", "?").ljust(8) + " "
               + fm.get("project", "?")[:22].ljust(22) + " " + fm.get("requests", "?").rjust(3) + "  "
@@ -1129,7 +1146,7 @@ def main() -> int:
     c.add_argument("--host")
     c.add_argument("--agent")
     c.add_argument("--project")
-    c.add_argument("--all", action="store_true", help="include spawned, headless and smoke-test sessions")
+    c.add_argument("--all", action="store_true", help="include spawned, headless, test and command-only sessions")
     c.add_argument("--paths", action="store_true")
     c.add_argument("--no-pull", action="store_true")
     n = sub.add_parser("note", help="add a line to this machine's worklog")
