@@ -87,6 +87,9 @@ IDLE_COMPACT_MIN_TOKENS='100000'
 # modelSettings, and such an entry still wins for its model). Every turn resends the whole
 # context: on the Mac's transcripts (8 Nov-3 Dec 2026) more than half the cache-read cost came
 # from turns above 400K tokens.
+# 2026-12-14: per-model windows saved by /autocompact (modelSettings.<model>.autoCompactWindow) and
+# CLAUDE_AUTOCOMPACT_PCT_OVERRIDE are removed, so 400K holds on every model and machine (the
+# MBP16 had 500K for Opus and an 80% override). autoCompactEnabled is pinned on.
 AUTO_COMPACT_WINDOW=400000
 
 # rtk (Mike, 2026-12-04): uninstalled. Its hooks are per-machine, so the filter below drops any
@@ -114,7 +117,10 @@ echo "$EXISTING" | jq --argjson sl "$STATUSLINE" --argjson guard "$GUARD" --argj
   | .env.ANTHROPIC_DEFAULT_SONNET_MODEL = $sonnet
   | .env.ANTHROPIC_DEFAULT_HAIKU_MODEL = $haiku
   | .modelSettings["claude-opus-5-5"].effortLevel = "high"
+  | .autoCompactEnabled = true
   | .autoCompactWindow = $window
+  | .modelSettings |= with_entries(.value |= del(.autoCompactWindow))
+  | del(.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE)
   | .idleCompaction = true
   | .env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = $idlemin
   | .permissions.defaultMode = $mode
