@@ -7,11 +7,25 @@ AI Software Enabler and Betriebsrat at BSH. Email `muemike@gmail.com`, calendar
 
 - **`~/Documents/TheVoid`** — the Obsidian vault. **This path is invariant. Never probe for it,
   never ask where the vault is.** See `obsidian.md`.
-- **`~/Developer`** — code. Synced across Macs and Linux boxes via the DIVA NAS rather than
-  GitHub round-trips, so WIP moves between machines without being pushed. Its own `CLAUDE.md`
-  holds the conventions and loads automatically for sessions beneath it.
+- **`~/Developer`** — code. Kept the same on every machine by `dev-sync` through GitHub (repo
+  list: `~/.config/dev-sync/repos.txt`). Its own `CLAUDE.md` holds the conventions and loads
+  automatically for sessions beneath it.
 - `~/.env` — all environment variables. `~/.claude/` — harness config, tracked in chezmoi
   (`marsmike/dotfiles`), which is why this router exists on every machine.
+
+## Machines
+
+| Host | What it is for |
+|---|---|
+| `mbp14.home` | MacBook Pro 14, M5 Max. **Master sound production machine**: every audio plugin is installed here |
+| `mbp16.home` | MacBook Pro 16. Secondary production machine, should have every plugin too; mainly DJing with Traktor |
+| `mbair.home` | MacBook Air |
+| `f3a.home` | Linux box. **No audio plugins** |
+
+**Sound work runs on the Macs only, never on the F3A.** Rendering or generating sound with
+VST3/AU plugins from Python (pedalboard in `~/Developer/music-lab`) needs macOS and the
+installed plugins; run it over `ssh mbp14.home`. What is installed where, and what the MBP16
+lacks: `/Volumes/Data/AGENTS.md` on the NAS, or `~/Developer/vst-scanner`.
 
 ## The Companion owl
 

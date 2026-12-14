@@ -11,7 +11,7 @@ This file routes; it does not answer. Content lives in `~/.claude/nodes/`.
 | Cloning a repo, installing a package, running someone else's script | `nodes/external-code.md` |
 | Language, package manager, env vars, file naming | `nodes/tooling.md` |
 | Editing CLAUDE.md, skills, hooks, or memory | `nodes/config.md` |
-| Who Mike is, which machine, where things live, the owl | `nodes/mike.md` |
+| Who Mike is, which machine (sound and plugin work: Macs only, never the F3A), where things live, the owl | `nodes/mike.md` |
 
 The vault at `~/Documents/TheVoid` is the default place to look for anything Mike already
 knows — check it before answering from scratch or searching the web.
