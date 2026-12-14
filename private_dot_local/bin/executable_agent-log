@@ -236,7 +236,8 @@ def finish(s):
 
 
 _PROBE = re.compile(r"^\s*(reply|respond|answer|say|list|run these|return|print|output|use only|name)\b"
-                    r".*\b(only|exactly|just)\b", re.I | re.S)
+                    r".*\b(only|exactly|just)\b"
+                    r"|^\s*list\b.{0,200}\b(comma|sorted|alphabetical|names)\b", re.I | re.S)
 _SLASH = re.compile(r"^/[\w:-]+(\s+\S.{0,60})?$", re.S)
 
 
