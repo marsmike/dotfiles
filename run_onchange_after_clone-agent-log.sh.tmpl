@@ -2,8 +2,8 @@
 # Clone the shared agent log (private) on every machine, and on Linux the full TheVoid
 # vault, which Macs get through Obsidian Sync. Runs again only when this file changes.
 mkdir -p "$HOME/Documents"
-if [ ! -d "$HOME/Documents/AgentLog/.git" ]; then
-  git clone -q https://github.com/marsmike/agent-log.git "$HOME/Documents/AgentLog" \
+if [ ! -d "$HOME/AgentLog/.git" ]; then
+  git clone -q https://github.com/marsmike/agent-log.git "$HOME/AgentLog" \
     || echo "agent-log: clone failed (GitHub credentials?); rerun: chezmoi apply"
 fi
 {{ if eq .chezmoi.os "linux" -}}

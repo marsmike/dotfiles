@@ -1,6 +1,6 @@
 # Agent log: what any agent did on any machine
 
-`~/Documents/AgentLog` is a private git repo, the shared log of every coding agent (Claude
+`~/AgentLog` is a private git repo, the shared log of every coding agent (Claude
 Code, Codex, OpenCode, Pi, Gemini, agy) on every machine (mbair, mbp14, mbp16, f3a).
 Every 15 minutes `agent-log sync` turns each agent's own session store into one digest per
 session (requests typed, last reply, files edited) and pushes. Nothing to do for sessions.

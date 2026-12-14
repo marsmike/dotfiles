@@ -1,5 +1,5 @@
 [Unit]
-Description=Collect agent sessions into ~/Documents/AgentLog and sync it; fast-forward TheVoid
+Description=Collect agent sessions into ~/AgentLog and sync it; fast-forward TheVoid
 Wants=network-online.target
 After=network-online.target
 

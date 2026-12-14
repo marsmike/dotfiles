@@ -1,5 +1,5 @@
 [Unit]
-Description=Collect agent sessions into ~/Documents/AgentLog and sync it (schedule)
+Description=Collect agent sessions into ~/AgentLog and sync it (schedule)
 
 [Timer]
 OnBootSec=5min
