@@ -133,7 +133,7 @@ def linux_jobs():
     for timer in sorted(UNITS_DIR.glob("*.timer")):
         name = timer.stem
         t = show(f"{name}.timer", "ActiveState", "LastTriggerUSec", "NextElapseUSecRealtime")
-        s = show(f"{name}.service", "Result", "ExecMainStatus", "ActiveState")
+        s = show(f"{name}.service", "Result", "ExecMainStatus", "ActiveState", "ExecMainStartTimestamp")
         text = timer.read_text()
         m = re.search(r"OnCalendar=\S+ (\d\d:\d\d)", text)
         m2 = re.search(r"OnUnitActiveSec=(\S+)", text)
@@ -141,13 +141,14 @@ def linux_jobs():
         state = t.get("ActiveState", "?")
         if s.get("ActiveState") == "activating":
             state = "running"
-        last = usec_to_ts(t.get("LastTriggerUSec"))
+        # the service's own start time also counts runs started by hand (`bgstatus run`)
+        last = usec_to_ts(s.get("ExecMainStartTimestamp")) or usec_to_ts(t.get("LastTriggerUSec"))
         result = None
         if last:
             result = s.get("ExecMainStatus", "?") if s.get("Result") == "success" else s.get("Result")
         _, out = run("journalctl", "--user", "-u", f"{name}.service", "-n", "20", "-o", "cat", "--no-pager")
         tail = last_line("\n".join(l for l in out.splitlines()
-                                   if not re.match(r"^(Starting|Started|Finished|Consumed|.*: Deactivated)", l)))
+                                   if not re.match(r"^(Starting|Started|Finished) |^\S+\.service: ", l)))
         yield dict(name=name, sched=sched, state=state, result=result, last=last, tail=tail,
                    log=None, label=name)
 
