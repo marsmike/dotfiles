@@ -1,12 +1,19 @@
 #!/bin/bash
-# Pull the chezmoi source repo unattended (LaunchAgent on macOS, systemd timer on Linux: hourly).
-# Pull only — never applies. Applying would clobber live drift; review with
-# `chezmoi diff` and run `chezmoi apply` yourself when notified.
+# Pull the chezmoi source repo and apply it, unattended (LaunchAgent on macOS,
+# systemd timer on Linux: hourly). `bgstatus` shows the last run.
 #
-# Safe by construction: fast-forward when possible, rebase local commits when
-# diverged, and abort cleanly (plus a notification) on conflict or dirty tree.
+# Safe by construction:
+# - pull: fast-forward when possible, rebase local commits when diverged, abort
+#   cleanly (plus a notification) on conflict or uncommitted edits in the source.
+# - apply: never while the source has uncommitted edits (half-done work), and
+#   never over a file changed by hand since chezmoi last wrote it (drift): those
+#   are left alone and reported once; everything else is applied.
+#   Resolve drift with `chezmoi diff`, then `chezmoi apply <file>` (take the
+#   dotfiles) or `chezmoi re-add <file>` (keep the local edit).
 set -u
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:$HOME/.opencode/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 SRC="$HOME/.local/share/chezmoi"
+DRIFT_SEEN="$HOME/.cache/dotfiles-pull.drift"
 cd "$SRC" || exit 1
 
 # macOS: a notification; Linux (systemd timer): the journal only (`bgstatus` shows it).
@@ -15,21 +22,65 @@ notify() {
   echo "$(date '+%F %T') $1"
 }
 
-git fetch -q origin 2>/dev/null || { echo "$(date '+%F %T') fetch failed (offline?)"; exit 0; }
-git rev-parse -q --verify '@{u}' >/dev/null || { notify "no upstream branch set"; exit 1; }
-
-behind=$(git rev-list --count 'HEAD..@{u}')
-[ "$behind" -eq 0 ] && exit 0
-
-if [ -n "$(git status --porcelain)" ]; then
-  notify "$behind new commit(s), but uncommitted changes in chezmoi source — pull by hand"
-  exit 1
-fi
-
-if git merge -q --ff-only '@{u}' 2>/dev/null || git rebase -q '@{u}' 2>/dev/null; then
-  notify "pulled $behind commit(s) — run chezmoi diff, then chezmoi apply"
+# --- pull ---
+if git fetch -q origin 2>/dev/null; then
+  git rev-parse -q --verify '@{u}' >/dev/null || { notify "no upstream branch set"; exit 1; }
+  behind=$(git rev-list --count 'HEAD..@{u}')
+  if [ "$behind" -gt 0 ]; then
+    if [ -n "$(git status --porcelain)" ]; then
+      notify "$behind new commit(s), but uncommitted changes in the chezmoi source: pull and apply by hand"
+      exit 1
+    fi
+    if git merge -q --ff-only '@{u}' 2>/dev/null || git rebase -q '@{u}' 2>/dev/null; then
+      echo "$(date '+%F %T') pulled $behind commit(s)"
+    else
+      git rebase --abort 2>/dev/null
+      notify "pull conflicts with local commits: resolve by hand"
+      exit 1
+    fi
+  fi
 else
-  git rebase --abort 2>/dev/null
-  notify "pull conflicts with local commits — resolve by hand"
+  echo "$(date '+%F %T') fetch failed (offline?); applying what is here"
+fi
+
+# --- apply ---
+[ -n "$(git status --porcelain)" ] && exit 0   # someone is editing the source: leave it to them
+
+if ! status=$(chezmoi status 2>&1); then
+  notify "chezmoi status failed: $(printf '%s' "$status" | tail -1)"
   exit 1
 fi
+[ -z "$status" ] && { rm -f "$DRIFT_SEEN"; exit 0; }
+
+# Column 1 = changed since chezmoi last wrote it (drift), column 2 = what apply would do.
+drift=$(printf '%s\n' "$status" | awk 'substr($0,1,1) != " " { print substr($0,4) }')
+targets=()
+while IFS= read -r path; do
+  [ -n "$path" ] && targets+=("$HOME/$path")
+done < <(printf '%s\n' "$status" | awk 'substr($0,1,1) == " " { print substr($0,4) }')
+
+if [ ${#targets[@]} -gt 0 ]; then
+  if [ -z "$drift" ]; then
+    out=$(chezmoi apply --force --no-tty 2>&1)
+  else
+    out=$(chezmoi apply --force --no-tty "${targets[@]}" 2>&1)
+  fi
+  if [ $? -eq 0 ]; then
+    echo "$(date '+%F %T') applied ${#targets[@]} change(s): $(printf '%s\n' "$status" | awk 'substr($0,1,1) == " " { print substr($0,4) }' | tr '\n' ' ')"
+  else
+    notify "chezmoi apply failed: $(printf '%s' "$out" | tail -1)"
+    exit 1
+  fi
+fi
+
+if [ -n "$drift" ]; then
+  # Report a given set of hand-edited files once, not every hour.
+  if [ "$drift" != "$(cat "$DRIFT_SEEN" 2>/dev/null)" ]; then
+    notify "not applied, changed by hand: $(printf '%s' "$drift" | tr '\n' ' ')(chezmoi diff)"
+    mkdir -p "$(dirname "$DRIFT_SEEN")"
+    printf '%s' "$drift" > "$DRIFT_SEEN"
+  fi
+else
+  rm -f "$DRIFT_SEEN"
+fi
+exit 0

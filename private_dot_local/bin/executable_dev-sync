@@ -15,7 +15,8 @@
 The list: ~/.config/dev-sync/repos.txt (managed by chezmoi), one repo per
 line, "name" (= marsmike/name) or "owner/name", "#" for comments.
 
-Never touches uncommitted work, never rebases or merges, never pushes unless
+Never touches uncommitted work (untracked files don't block a fast-forward;
+git refuses one that would overwrite them), never rebases or merges, never pushes unless
 --push is given. Replaces the NAS-based ~/Developer/sync.sh (25.11.2026).
 """
 import json
@@ -92,9 +93,12 @@ def repo_state(repo):
     ahead, behind = (int(x) for x in counts.split())
     _, dirty, _ = git(repo, "status", "--porcelain")
     ndirty = len(dirty.splitlines()) if dirty else 0
+    # Only changes to tracked files block a pull. Untracked files (e.g. _handoff/.autosnapshot.md)
+    # are safe: git itself refuses a fast-forward that would overwrite one.
+    _, tracked, _ = git(repo, "status", "--porcelain", "--untracked-files=no")
 
     pulled = 0
-    if behind and not ahead and not ndirty:
+    if behind and not ahead and not tracked:
         rc, _, err = git(repo, "merge", "--ff-only", "--quiet", "@{u}")
         if rc:
             return "pull-error", err.splitlines()[-1] if err else "ff failed"

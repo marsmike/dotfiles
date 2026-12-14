@@ -29,7 +29,7 @@ on all three Macs; the MBP14 has every plugin, so use it (`ssh mbp14.home`) unle
 on the local Mac too. How to use it: `~/Developer/music-lab/lab/plugins/README.md`. What is installed where, and what the MBP16
 lacks: `/Volumes/Data/AGENTS.md` on the NAS, or `~/Developer/vst-scanner`.
 
-**Background jobs** (all from the dotfiles): `dotfiles-pull` and `dev-sync` hourly, `agents-update`
+**Background jobs** (all from the dotfiles): `dotfiles-pull` (pulls and applies, skipping files edited by hand) and `dev-sync` hourly, `agents-update`
 daily (coding agents, via `~/Developer/setup/tools/coding-agents.sh`), plus nas-mount, ssh-keychain
 and hc-prefer-wired on the Macs. LaunchAgents on macOS, systemd user timers on the F3A.
 `bgstatus` shows them, `bgstatus --all` for every machine, `bgstatus log <job>` for output.
