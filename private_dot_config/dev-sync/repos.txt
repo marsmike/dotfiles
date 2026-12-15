@@ -22,5 +22,6 @@ music-lab
 musicfreak
 raise-merch
 setup
+strawfire-sub
 synthlab
 vst-scanner
