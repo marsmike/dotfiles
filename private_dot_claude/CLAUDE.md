@@ -1,8 +1,12 @@
 # Router
 
-This file routes; it does not answer. Content lives in `~/.claude/nodes/`.
+**AgentLog defaults for every project**
 
-**Standing rule:** open the one node that matches, follow at most one edge from it, then stop.
+- Run `agent-log ctx` once at the start of a session. Use `--project <name>` when the project is known.
+- When continuing earlier work, also run `agent-log resume` in the project and check the handoff against the current state.
+- After each completed change to a machine, repo or plan, run `agent-log note "outcome, where, what's left"` before replying. Keep it to one line without secrets. Sessions are logged automatically.
+
+Open the one matching node in `~/.claude/nodes/`, follow at most one edge from it, then stop.
 
 | When the question is about | Go to |
 |---|---|
