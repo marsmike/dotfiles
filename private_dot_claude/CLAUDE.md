@@ -6,6 +6,10 @@
 - When continuing earlier work, also run `agent-log resume` in the project and check the handoff against the current state.
 - After each completed change to a machine, repo or plan, run `agent-log note "outcome, where, what's left"` before replying. Keep it to one line without secrets. Sessions are logged automatically.
 
+**Pi agents**
+
+Launch Pi workers with `ollama launch pi --model deepseek-v4.1-flash:1214-cloud` (zsh shortcut `pd`) or `pi --provider ollama --model deepseek-v4.1-flash:1214-cloud`. Verify the active provider and exact tag before assigning work. If the pinned release is unavailable, report it and leave the worker idle.
+
 Open the one matching node in `~/.claude/nodes/`, follow at most one edge from it, then stop.
 
 | When the question is about | Go to |
