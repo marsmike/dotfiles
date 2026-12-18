@@ -56,13 +56,14 @@
           "maxTokens": 65536
         },
         {
-          "id": "deepseek-v4.1-flash:cloud",
+          "id": "deepseek-v4.1-flash:1214-cloud",
           "contextWindow": 1048576,
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "reasoning": true,
-          "maxTokens": 65536
+          "maxTokens": 384000
         },
         {
           "id": "deepseek-v4-pro:0813-cloud",
