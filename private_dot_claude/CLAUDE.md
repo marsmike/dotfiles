@@ -8,6 +8,8 @@
 
 **Pi agents**
 
+Start each independent task in a fresh Pi session. In a reused tab run `/new` and verify the context reset before sending the brief. Keep earlier transcripts for resume.
+
 Launch Pi workers with `ollama launch pi --model deepseek-v4.1-flash:1214-cloud` (zsh shortcut `pd`) or `pi --provider ollama --model deepseek-v4.1-flash:1214-cloud`. Verify the active provider and exact tag before assigning work. If the pinned release is unavailable, report it and leave the worker idle.
 
 Open the one matching node in `~/.claude/nodes/`, follow at most one edge from it, then stop.
