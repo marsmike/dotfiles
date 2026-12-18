@@ -17,6 +17,7 @@ learn-production
 llm-bench
 marsmike.com
 midi-control
+mpc-plugin-builder-sdk
 mpc-sample
 music-lab
 musicfreak
