@@ -3,6 +3,7 @@ model = "qwen4-35b-a3b"
 model_provider = "f3a"
 model_reasoning_effort = "medium"
 model_context_window = 262144
+model_auto_compact_token_limit = 220000
 
 [model_providers.f3a]
 name = "F3A llama-swap"
