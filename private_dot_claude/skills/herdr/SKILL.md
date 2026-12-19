@@ -76,7 +76,9 @@ hc run --bg --on mbp16.home --name "$name" --label herdr.space="$remote_space" -
 
 ### 5. Wait
 
-`hc wait --children all` (or `any`), one per tool call, then end the call so messages can arrive.
+Workers on this Mac: `hc wait --children all` (or `any`). Workers on another Mac: `hc wait <address>`,
+one after the other. `--children` doesn't see them and `all` returns at once as if everyone were done
+(hc 0.1.23). One wait per tool call, then end the call so messages can arrive.
 Never poll or sleep. A timeout is a check-in and a quiet worker is usually thinking or compacting.
 `blocked` can be momentary: read the screen before acting. Don't ping a worker that is working.
 

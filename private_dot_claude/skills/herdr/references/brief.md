@@ -21,11 +21,14 @@ Stop and report BLOCKED if: <premise wrong, scope has to grow, two failed attemp
 Commit: <on branch X | leave uncommitted>. Don't push, publish or message anyone else.
 Report: <path>. First line DONE or BLOCKED. Then changes, checks with exit status, not checked,
 created outside the worktree, surprises.
-Reply once to <full address>: subject, result in one line, report path.
+Reply once, with: hc send <machine>/<t> "<subject> | <result in one line> | <report path>"
 ```
 
 Drop lines that don't apply. Templates already carry the general worker rules, so don't repeat them.
 
+- **Write out the reply command.** A brief started with `hc run` has no `reach` field, so without it the
+  worker finishes silently in its tab. From another Mac your address needs this Mac's machine name: check
+  it there with `hc exec --on <machine> 'hc get <machine>/<t>'`.
 - **Goal, not steps.** Prescribe the method only where it matters.
 - **Examples are examples.** Say so, or they get hard-coded.
 - **For a review:** pin the commit range, name noise to ignore, and ask for blocking defects (wrong
