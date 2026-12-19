@@ -15,6 +15,7 @@ Contract: <names, signatures, formats that must not change>
 Done when: <exact commands that must pass, and the bar beyond "it runs">
 Research: <what to look up online first, known leads; the worker looks for solutions itself>
 Stop and report BLOCKED if: <premise wrong, scope has to grow, or still stuck after online research and three different approaches>
+Stopped by memory, time or load: report PARTLY with what is done and what remains, never DONE. Say what you did not look at.
 Commit: <on branch X | leave uncommitted>. Don't push, publish or message anyone else.
 Report: <path>. First line DONE or BLOCKED. Last `Learned:`, at most three lines: what cost time, what worked, which rule or skill line was wrong or missing.
 Between them changes, checks with exit status, not checked,
