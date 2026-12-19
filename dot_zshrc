@@ -297,7 +297,8 @@ function oc() { OPENCODE_CONFIG_CONTENT='{"model":"ollama/kimi-k3.1-pro:cloud"}'
 # Pi — config: ~/.pi/agent/{models,settings}.json
 # Pin the Ollama release even when Pi remembers a different model. Pass any arguments on to Pi.
 unalias pd 2>/dev/null
-function pd() { ollama launch pi --model deepseek-v4.1-flash:1214-cloud -- "$@"; }
+# Not through `ollama launch`: it adds every local model of the machine to models.json.
+function pd() { pi --provider ollama --model deepseek-v4.1-flash:1214-cloud "$@"; }
 
 # --no-daemon: otherwise Codex runs its commands in a shared server outside its Herdr terminal.
 # Codex — ChatGPT login; yolo by default (approval_policy never, no sandbox); profiles are ~/.codex/<name>.config.toml
