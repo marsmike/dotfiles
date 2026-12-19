@@ -25,7 +25,6 @@ Library/**
 .local/bin/data-mode
 .local/bin/data-check
 .local/bin/ssh-load-keys
-.local/bin/hc-prefer-wired
 .local/bin/packages-update
 {{ end }}
 

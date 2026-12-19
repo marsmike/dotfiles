@@ -1,9 +1,0 @@
-#!/bin/bash
-# (Re)load the hc-prefer-wired LaunchAgent whenever its plist or script changes.
-# plist hash: {{ include "private_Library/LaunchAgents/de.objektarium.hc-prefer-wired.plist.tmpl" | sha256sum }}
-# script hash: {{ include "private_dot_local/bin/executable_hc-prefer-wired" | sha256sum }}
-{{ if eq .chezmoi.os "darwin" -}}
-PLIST="$HOME/Library/LaunchAgents/de.objektarium.hc-prefer-wired.plist"
-launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
-{{ end -}}

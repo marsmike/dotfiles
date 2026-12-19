@@ -8,8 +8,9 @@
   bgstatus run JOB    start the job now
 
 Jobs come from the dotfiles (chezmoi): dotfiles-pull and dev-sync hourly, agents-update daily
-at 05:30, and on the Macs packages-update four times a day, nas-mount, ssh-keychain and
-hc-prefer-wired. Nothing is hard-coded here: every de.objektarium.* LaunchAgent and every timer in ~/.config/systemd/user is listed.
+at 05:30, and on the Macs packages-update four times a day, nas-mount and ssh-keychain.
+Nothing is hard-coded here: every de.objektarium.* LaunchAgent and every timer in
+~/.config/systemd/user is listed.
 """
 import os
 import plistlib
