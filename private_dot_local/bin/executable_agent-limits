@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""agent-limits: how much of each coding agent's plan is used, before choosing a worker.
+
+  agent-limits          one line per limit, from this Mac
+  agent-limits --json   the same as JSON
+
+Reads what the agents last reported on this machine, so a line can be old: see its age.
+Limits belong to the account, not the Mac. Only Ollama (Pi, OpenCode) is asked live, through
+the local daemon. No credentials are read. A limit an agent does not report is left out.
+"""
+import glob
+import json
+import os
+import sys
+import time
+import urllib.request
+from datetime import datetime
+
+HOME = os.path.expanduser("~")
+CACHE = os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache")
+NOW = time.time()
+
+
+def load(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def epoch(iso):
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
+
+
+def claude():
+    d = load(os.path.join(HOME, ".claude-monitor/statusline/latest.json"))
+    for key, label in (("five_hour", "5h"), ("seven_day", "week")):
+        w = (d.get("rate_limits") or {}).get(key)
+        if w and w.get("used_percentage") is not None:
+            yield label, w["used_percentage"], w.get("resets_at"), d["captured_at_epoch"]
+
+
+def codex():
+    # Every session logs the account's limits, so the newest entry of the recent sessions counts.
+    files = sorted(glob.glob(os.path.join(HOME, ".codex/sessions/*/*/*/*.jsonl")), key=os.path.getmtime)
+    found, seen = None, 0
+    for path in files[-20:]:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if '"rate_limits"' not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                    limits, at = entry["payload"]["rate_limits"], epoch(entry["timestamp"])
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+                if limits and limits.get("limit_id") in (None, "codex") and at >= seen:
+                    found, seen = limits, at
+    for key in ("primary", "secondary"):
+        w = (found or {}).get(key)
+        if w and w.get("used_percent") is not None:
+            label = {300: "5h", 10080: "week"}.get(w.get("window_minutes"), key)
+            yield label, w["used_percent"], w.get("resets_at"), seen
+
+
+def agy():
+    d = load(os.path.join(CACHE, "agy-statusline/quota.json"))
+    for key, label in (("gemini-5h", "5h"), ("gemini-weekly", "week")):
+        w = d["quota"].get(key) or {}
+        if w.get("disabled") or w.get("remaining_fraction") is None:
+            continue
+        left, until = w.get("reset_in_seconds"), w.get("reset_time")
+        resets = d["at"] + left if left else epoch(until) if until else None
+        yield label, (1 - w["remaining_fraction"]) * 100, resets, d["at"]
+
+
+def ollama():
+    with urllib.request.urlopen("http://127.0.0.1:11434/api/balance", timeout=5) as r:
+        b = json.load(r)["included"]
+    used = (b["allowance_usd"] - b["balance_usd"]) / b["allowance_usd"] * 100
+    yield "month", used, epoch(b["period"]["until"]), NOW
+
+
+def span(seconds):
+    m = max(0, int(seconds)) // 60
+    return f"{m // 1440}d{m % 1440 // 60}h" if m >= 1440 else f"{m // 60}h{m % 60:02d}m" if m >= 60 else f"{m}m"
+
+
+rows, missing = [], []
+for agent, workers, read in (
+    ("claude", "opus-worker", claude),
+    ("codex", "astra-worker", codex),
+    ("agy", "antigravity, verifier", agy),
+    ("ollama", "pi-worker, second-opinion", ollama),
+):
+    try:
+        found = [(window, float(used), float(resets) if resets else None, float(seen))
+                 for window, used, resets, seen in read()]
+    except Exception:
+        found = []
+    if not found:
+        missing.append(f"{agent} ({workers})")
+    for window, used, resets, seen in found:
+        expired = bool(resets and resets <= NOW)
+        rows.append({"agent": agent, "workers": workers, "window": window,
+                     "used_percent": None if expired else round(used, 1),
+                     "resets_in": span(resets - NOW) if resets and not expired else None,
+                     "seen_ago": span(NOW - seen)})
+
+if "--json" in sys.argv[1:]:
+    print(json.dumps({"limits": rows, "unknown": missing}))
+else:
+    for r in rows:
+        used = "reset since" if r["used_percent"] is None else f"{r['used_percent']:g}% used"
+        left = f"resets in {r['resets_in']}" if r["resets_in"] else ""
+        print(f"{r['agent']:<7} {r['window']:<6} {used:<12} {left:<20} seen {r['seen_ago']} ago   {r['workers']}")
+    if missing:
+        print("unknown: " + ", ".join(missing))

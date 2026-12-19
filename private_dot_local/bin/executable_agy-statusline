@@ -447,6 +447,27 @@ def extract_limits(payload):
     return out
 
 
+def save_quota(quota):
+    """Keep the last quota agy reported, at most once a minute, for `agent-limits`."""
+    if not isinstance(quota, dict) or not quota:
+        return
+    home = os.environ.get("HOME") or os.path.expanduser("~")
+    cache_dir = os.path.join(
+        os.environ.get("XDG_CACHE_HOME") or os.path.join(home, ".cache"), "agy-statusline"
+    )
+    path = os.path.join(cache_dir, "quota.json")
+    try:
+        if os.path.exists(path) and time.time() - os.path.getmtime(path) < 60:
+            return
+        os.makedirs(cache_dir, exist_ok=True)
+        tmp = "%s.%d.tmp" % (path, os.getpid())
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"at": time.time(), "quota": quota}, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 def pct_color(pct, warn=60, crit=85):
     if pct is None:
         return WHITE
@@ -676,6 +697,7 @@ def main():
     cw = payload.get("context_window")
     fallback_out = cw.get("total_output_tokens") if isinstance(cw, dict) else None
     limits = extract_limits(payload)
+    save_quota(payload.get("quota"))
 
     line1 = build_line1(name, effort, folder, branch, max_w)
     line2 = build_line2(ctx, tok, fallback_out, limits, max_w)

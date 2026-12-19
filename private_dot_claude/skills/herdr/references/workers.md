@@ -1,0 +1,69 @@
+# Workers
+
+## Roles
+
+| Assignment | Template | Runs |
+|---|---|---|
+| Default: implementation, tests, data extraction, measurements | `pi-worker` | Pi, `(ollama) deepseek-v4.1-flash:1214-cloud` |
+| Complex implementation, design, debugging | `opus-worker` | Claude Code, Opus 5.5 (`cco`) |
+| Complex work from another model family | `antigravity` | Antigravity, Gemini 4 Neon High (`ag`) |
+| Try to disprove finished work | `verifier` | Antigravity, Gemini 4 Neon High |
+| Independent opinion, complex topics, disputed results | `astra-worker` | Codex, GPT-6.3 Astra High (`cxa`) |
+| Extra read-only security review | `second-opinion` | OpenCode, Kimi K3 (`ock`) |
+| Permitted sensitive work, including authorized decryption | `pi-worker` only | Only the pinned Pi route. Keep keys, plaintext and sensitive material out of cloud prompts, tool output and reports. Process locally and report redacted evidence. |
+
+Author and reviewer are different model families: Neon or Astra checks Opus and Pi, Astra or Kimi checks
+Neon, Neon or Opus checks Astra. Fable (`ccf`) has no worker role. `hc templates` lists what is installed.
+
+A launcher gives no permission. If the required provider, release or account is missing, leave that
+part undone and report it. Never substitute another model for a pinned one.
+
+**Machines:** prefer the other Macs, `mbp16.home` first, `mbair.home` for lighter work. Work that needs
+this Mac's plugins, devices or uncommitted files stays here. Sound and plugin work runs on Macs only.
+At most six workers here and six on `mbp16.home`, counted across all tasks.
+
+## Limits
+
+Run `agent-limits` before starting more than one worker, or any long one. It shows what each plan has
+used and how old the figure is.
+
+- Above 85 % of a week: only short, important work, unless the reset is hours away.
+- Above 95 %: use the other family for the same role and say so.
+- An old or unknown figure is not a free one. Start the worker and read its footer.
+- Limits never override the sensitive-work rule or the author/reviewer split.
+
+## What to watch for
+
+From published field reports and our own runs, 19 Dec 2026. Check again when a model changes, and
+correct a line when our own work shows otherwise.
+
+**DeepSeek V4.1 Flash (Pi).** Fast, 1M context, good at bounded work. Give it exact paths, one goal and a
+runnable check. It tends to probe in many tiny steps: ask for batched reads and a short report.
+Check every "not found" or "doesn't exist" yourself. Multi-file code counts only with passing tests.
+
+**Opus 5.5 (Claude Code).** Strong on ambiguity, design and reviews with `file:line`. The same model as
+the usual controller, so it doesn't count as an independent review. Default effort is medium; for a
+hard problem start `cco --effort high`.
+
+**Gemini 4 Neon (Antigravity).** Clean structure, large context, few invented findings. Look for leftover
+mocks or test branches in production code, compatibility shims nobody asked for, and loose seams
+between modules. Give it one scoped task per session.
+
+**GPT-6.3 Astra (Codex).** Deep, quiet reviews and hard engineering. It follows the text literally: state
+the bar, or it stops at a minimal version. When stuck it may solve an easier problem and report
+success, so compare the result with the goal. Ask it to argue with the premise.
+
+**Kimi K3 (OpenCode).** Read-only second look with a security lens. Use it for findings, not edits.
+
+## Launch quirks
+
+- **Codex:** always through a template or alias, because without `--no-daemon` its commands run outside
+  `hc`. A recap, update or hook dialog can swallow the brief. Check `hc get` first: while it is
+  `working`, leave the overlay alone, because `esc` also cancels the running turn. Otherwise `esc`, then
+  the resend rule in `SKILL.md`.
+- **Antigravity:** reports `blocked (auth)` for a few seconds while it signs in. A new worktree asks for trust.
+- **Claude Code:** asks for trust per repository.
+- **Pi:** asks for trust per folder on a Mac where it isn't set. Fresh context in a reused tab:
+  `hc keys <t> / n e w enter`.
+- **Ollama (Pi, OpenCode):** "Unauthorized" means that Mac needs `ollama signin`; "unavailable" means the
+  model needs `ollama pull`. The sign-in is Mike's.

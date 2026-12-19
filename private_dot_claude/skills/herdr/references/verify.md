@@ -1,0 +1,46 @@
+# Accepting a result
+
+Workers have reported success for work that was incomplete, out of scope or solved a different problem.
+Check in this order and stop at the first failure:
+
+1. **State.** `git rev-parse HEAD`, `git status` and `git diff <base>...<branch> --stat` on the worker's
+   machine match the report. A file outside the brief is a finding.
+2. **Diff.** Read it, not the summary. Look for weakened or skipped tests, deleted comments, hard-coded
+   examples, leftover mocks and secrets.
+3. **Goal.** Does it solve the problem in the brief, or an easier one?
+4. **Checks.** Run them yourself on the integrated state, and the skipped ones if they are safe and in
+   scope. For a bug fix, the new test must fail on the old code.
+5. **Claims.** Spot-check cited lines and numbers. Check every "not found" directly.
+6. **The real thing.** For an interface, a script or a config, use it once for real.
+
+Checking gives no new permission. A step that writes to a device, spends money, deletes, publishes or
+reaches a person still needs Mike's yes. Use a copy or a fake and report it as not checked live.
+
+## When a second model must look
+
+Use `verifier`, or another family if Neon wrote it, when the result is hard to undo, touches money, data
+or security, changes many files, or when you are unsure. Always a fresh session that didn't write the code.
+It ends with `VERDICT APPROVE` or `VERDICT FIX`. Judge its findings before passing them on: reviewers
+also invent problems. Small, well-tested changes don't need one.
+
+## Rework
+
+Send concrete findings to the same worker while its context is warm, otherwise to a fresh one with the
+report path. **Two rounds at most.** If it still isn't right, fix it yourself or bring Mike the options.
+
+## Stuck or lost
+
+- Quiet but `working`: leave it. Compaction and long tests take minutes.
+- Looping, or asking what the brief answers: `hc interrupt <t>`, one precise correction. If that fails,
+  start a fresh worker with a better brief. The brief is the usual culprit.
+- Exited: read its branch and report first. Work may be finished or half committed.
+- Uncertain delivery: read the screen. Never send the same brief twice.
+
+## Integrate
+
+One branch at a time, then run the project's checks, then take the next. The controller alone merges,
+pushes and publishes. Fix small things yourself instead of starting another round. Remove the
+worktrees, branches and processes you and your workers created, on every Mac involved.
+
+What surprised you goes to one place: a model or launch quirk into `workers.md`, a project trap into that
+project's docs. Tell Mike what was verified, what wasn't, and which model did what when it matters.

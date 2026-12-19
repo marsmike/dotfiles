@@ -1,50 +1,94 @@
 ---
 name: herdr
-description: Use for Herdr terminals, visible tabs, worker supervision, remote Macs, hc messages and waits, and reporting from an assigned worker. Also use when Mike wants to see or type into a terminal.
+description: Split work across coding agents and run them in Herdr terminals, tabs and panes, here or on another Mac. Use when a task has independent parts, when a result needs another model's review or opinion, when delegating to Pi, Codex, Antigravity, OpenCode or Claude workers, when you received a brief from another agent, and for anything with hc, herdr-app, remote Macs or a terminal Mike wants to see or type into.
 ---
 
 # Herdr
 
-Read the installed manual for the operation before using Herdr in this session. These commands
-print the live Agent Skills bundled with the installed releases. Read them again after an update.
+The commands change between releases, so read the installed manual before the first use in a session:
 
-- `~/.local/bin/herdr-core --skill` (also `hc --skill`) covers programs, delegation, messages,
-  waits, file transfer and remote machines. Use `hc` for terminal operations.
-- `~/.local/bin/herdr-app --skill` covers the desktop window, spaces, tabs, panes and focus.
-  Read both when launching a visible worker.
-- Use the paths above. The Homebrew `herdr` multiplexer controls a different server.
+- `~/.local/bin/hc --skill`: programs, workers, messages, waits, files, remote machines.
+- `~/.local/bin/herdr-app --skill`: the window, spaces, tabs, panes, focus. Needed for visible workers.
+
+The Homebrew `herdr` multiplexer is a different server. Don't use it.
 
 ## If you received a brief
 
-Stay inside the assigned scope. Keep evidence in the designated report. When done or blocked,
-reply once to the explicit return address in the brief or its `reach` field. Verify with
-`hc get <address>` that the destination is a live agent first. The envelope's `from` and the
-parent can point to an exited shell. Never send to either on that evidence alone. If the
-return address is missing or stale, finish with the result and report path in your own tab.
-`$HC_TERMINAL_ID` is your local ID. Never reply to yourself or guess an address.
-Do not start more agents or close the controller's terminal.
+- Do only the brief. Don't start other agents or close the controller's terminal.
+- If its premise is wrong or the real goal can't be met, stop and report BLOCKED with what you tried.
+  Never solve an easier problem instead, and never weaken a test or a check to pass it.
+- Put evidence in the report file: what changed, each check with its command and exit status, what you
+  did **not** check, and anything you created outside the worktree.
+- Reply once, when done or blocked, to the return address in the brief or its `reach` field. Check with
+  `hc get <address>` that a live agent is there. If it is missing or stale, finish in your own tab.
+  `$HC_TERMINAL_ID` is you: never reply to yourself or guess an address.
 
 ## If you are coordinating
 
-Follow `~/.claude/nodes/parallel-agents.md` for roles, machines and isolation. Inspect `hc templates` first.
-Start each worker from its role template with the brief in the same `hc run --bg` and an explicit name.
-Check `first_message.sent` in the result.
-For visible work check `herdr-app ls` and match the actual space's machine. Label a hidden worker
-with `hc label <address> herdr.space=<unprefixed-space-id>` without launching a duplicate. Focus
-only on request. Verify the terminal in the app, the live provider and model, and a fresh context.
-Before briefing, check your own `hc get "$HC_TERMINAL_ID"`. If it is stale and you cannot
-verify a live return address, request a final reply in the worker tab and collect it after
-`hc wait`. Wait for readiness before `hc send`. Check ambiguous delivery before retrying.
-A remote tab may be visible only in the controller's window. Check `herdr-app ls` there.
+### 1. Choose the vehicle
 
-Use `hc wait <address>` or `hc wait --children all`. One wait per tool call. End the call after
-each wait so messages can arrive. Never poll or use sleep to wait. A timeout is a check-in.
-Use `hc get` for status and `hc read` for the relevant result. Slow commands belong in background
-terminals. For interactive input, let Mike type in a visible tab and use `hc wait <address> --output <marker>`.
-Never request a password in chat.
+| Vehicle | Take it when |
+|---|---|
+| **Yourself** | It fits this turn, is tightly coupled, or is a design decision. A brief plus a check costs more than a small edit. |
+| **Subagent** inside your own session | You need only a conclusion: reading many files, a search, research. It is invisible to Mike, can't be steered, shares your plan's quota and ends with you. |
+| **Worker in a tab** (`hc`) | The default for real work: another model, another Mac, longer than a few minutes, or something Mike may want to watch or steer. |
+| **Workers as panes in one tab** | Two to four workers on one task that Mike wants to see side by side. |
+| **Hidden `hc` terminal** | Builds, tests, servers. It shows under its parent in the agents list. |
 
-Remote addresses are machine-qualified. Use `hc exec --on <machine>` for short commands and
-`hc file` for remote files. Match remote paths to that machine. Children normally end with the
-parent. Use `--outlive-parent` only for intentionally persistent services. Despawn your own workers
-as soon as their result is checked (`hc kill`, then `hc rm`), and never anyone else's. Never
-restart unrelated sessions or stop a user's server.
+Subagents for reading, workers for writing. A subagent of your own model is not a second opinion.
+
+### 2. Split
+
+- One owner per file. Workers that run at the same time get disjoint files and their own worktree
+  (`~/.claude/nodes/parallel-agents.md`). If two parts need the same file, run them one after the other.
+- Decide shared interfaces and open design questions yourself, before anyone starts.
+- Use as few workers as the task has independent parts. Your checking is the bottleneck, not their typing.
+
+### 3. Choose the worker and write the brief
+
+Read [references/workers.md](references/workers.md) for roles, limits and what to watch for per model.
+Read [references/brief.md](references/brief.md) before the first brief of a task.
+
+### 4. Launch
+
+```sh
+hc run --bg --name "$name" --label herdr.space="$space" --cwd "$worktree" pi-worker "$brief"
+hc run --bg --on mbp16.home --name "$name" --label herdr.space="$remote_space" --cwd "$remote_worktree" opus-worker "$brief"
+```
+
+- `$space` comes from `herdr-app ls`. For another Mac pass space and tab IDs without the `machine/`
+  prefix. Template, path and space are the ones on the Mac where the worker runs. Afterwards use the
+  full address the launch returned.
+- **Panes:** start the first worker as above, take its tab `id` from `herdr-app ls`, and add
+  `--label herdr.tab=<id>` to the others. They join as split panes and the focus stays where it is.
+  To show a *hidden* worker beside the focused pane: `herdr-app do terminal.keep --terminal <t> --place
+  right`. It takes the focus, so only on request. `terminal.park` hides it again.
+- Always pass `--cwd` with a project folder: agents ask for trust in the home folder every time.
+- Check `first_message` in the reply. `sent: false`: read the screen, clear the dialog, send the brief.
+  Sent but no turn started: it may still be queued. Read the screen, and send again only when the
+  brief is neither in the input line nor in the conversation. A second copy means the work is done twice.
+- A trust or sign-in question is Mike's: ask, or use a folder that is already trusted. Read which
+  option is highlighted before pressing enter. Update notes, recaps and warnings you may close with `esc`, but only while no
+  turn is running: `esc` cancels it.
+- Check the model in the worker's footer. A tab or template name proves nothing. For sensitive work
+  check it *before* the task: start the template with "Wait for my next message.", then send the brief.
+
+### 5. Wait
+
+`hc wait --children all` (or `any`), one per tool call, then end the call so messages can arrive.
+Never poll or sleep. A timeout is a check-in and a quiet worker is usually thinking or compacting.
+`blocked` can be momentary: read the screen before acting. Don't ping a worker that is working.
+
+### 6. Verify, integrate, despawn
+
+Read [references/verify.md](references/verify.md) before accepting a result. A report is a claim.
+Close each worker once its result is checked: `hc kill <t>`, then `hc rm <t>`. After a long pause its
+cache is gone and the next message pays for the whole context, so start a fresh one with the report path.
+Before you finish, `hc ls --table` shows none of your workers. Never close one you didn't start, and
+never restart the core or the app.
+
+## Mike's terminal
+
+Ask before changing focus. For input such as a login, open a visible tab, let Mike type and wait with
+`hc wait <t> --output <marker>`. It sees only output printed after the wait began, so check the result
+itself afterwards. Never ask for a password in chat.
