@@ -737,7 +737,7 @@ def c_council(a):
     here = [t for t in tasks() if t.get("council") == str(where)]
     print(f"\n{len(here)} of {len(members)} members are working. Files: {where}\n"
           f"Now: agent-queue wait {' '.join(t['id'] for t in here)}\n"
-          "Then check the claims, write summary.md there (herdr skill, references/council.md) and close every task.")
+          "Then check the claims, write summary.md there (agent-team skill, references/council.md) and close every task.")
     return 0 if len(here) == len(members) else 1
 
 

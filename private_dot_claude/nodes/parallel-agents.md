@@ -1,7 +1,7 @@
 # Parallel agents: worktrees, baselines, merging
 
-How to choose, brief, launch, wait for and check workers is in the Herdr skill
-(`~/.agents/skills/herdr/SKILL.md` and its `references/`). This page is about the code they share.
+How to choose, brief, launch, wait for and check workers is in our `agent-team` skill
+(`~/.agents/skills/agent-team/SKILL.md` and its `references/`). This page is about the code they share.
 
 ## Prepare one baseline
 

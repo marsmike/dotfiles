@@ -12,12 +12,12 @@
 
 **Worker defaults**
 
-For delegation, worker replies and anything in Herdr, use the `herdr` skill before acting. If it isn't
-listed, read `~/.agents/skills/herdr/SKILL.md` directly. It holds roles, limits, briefs and checks.
+For delegation, worker replies and anything in Herdr, use our `agent-team` skill before acting. If it isn't
+listed, read `~/.agents/skills/agent-team/SKILL.md` directly. It holds roles, limits, briefs and checks, and points to Herdr's own manuals.
 
 - Claude Code on Opus (`cco`) steers by default: it holds the plan, splits the work, starts the workers, integrates and verifies. Another agent coordinates only when Mike asks it to. Workers stay within their briefs.
 - Every agent, controller or worker, uses its own subagents without being asked for reading, searching, research and long test runs, and does the writing itself.
-- Start a Herdr worker without being asked for a whole larger piece of work or for a second model's view, in a visible tab, preferably on `f3a.home` (Ubuntu, always on), sound and macOS work on the other Macs. One at a time is the norm. Run several at once only when the parts are large, independent and touch different files. Do small or tightly coupled work yourself.
+- When you steer, give legwork to Pi workers by default, without being asked (a worker never starts workers): implementation to a fixed design, tests, measurements, data, documents. They are fast and cheap. Plan, design, check and merge yourself, and do small or tightly coupled work yourself. Workers get a visible tab, up to three at once when the parts are independent and touch different files. Prefer `f3a.home` (Ubuntu, always on, no plugins), sound and macOS work on the Macs.
 - Route permitted sensitive tasks such as authorized decryption only to Pi with `(ollama) deepseek-v4.1-flash:1214-cloud`. Keep secrets, keys and sensitive payloads local. Never substitute another model.
 - An **agent council** (the skill's `references/council.md`) asks five models the same question. It is expensive and only
   for the rare moment when Mike must decide which direction a project takes. Never start one without his yes.
@@ -30,7 +30,7 @@ Open the one matching node in `~/.claude/nodes/`, follow at most one edge from i
 |---|---|
 | What Mike knows, has read, or wrote down; research, notes, prior work | `nodes/obsidian.md` → the vault's own `Index.md` + `AGENTS.md` |
 | What was done recently on any machine, by any agent; handoffs, resuming work | `nodes/agent-log.md` |
-| Herdr workers, model routing, second opinions | the `herdr` skill |
+| Herdr workers, model routing, second opinions | the `agent-team` skill |
 | Worktrees, cross-machine sync, committing, merging | `nodes/parallel-agents.md` |
 | Cloning a repo, installing a package, running someone else's script | `nodes/external-code.md` |
 | Language, package manager, env vars, file naming | `nodes/tooling.md` |

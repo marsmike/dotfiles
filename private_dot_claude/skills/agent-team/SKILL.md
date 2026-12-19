@@ -1,16 +1,19 @@
 ---
-name: herdr
-description: Split work across coding agents and run them in Herdr terminals, tabs and panes, here, on another Mac or on the Ubuntu machine f3a. Use when a task has independent parts, when a result needs another model's review or opinion, when delegating to Pi, Codex, Antigravity, OpenCode or Claude workers, when you received a brief from another agent, and for anything with hc, herdr-app, remote Macs or a terminal Mike wants to see or type into.
+name: agent-team
+description: Mike's own rules for working with a team of coding agents - who does what, on which machine, how work is briefed, tracked with agent-queue, checked and closed, and the agent council. Use when a task has legwork or independent parts to hand over, when a result needs another model's review or opinion, when delegating to Pi, Codex, Antigravity, OpenCode or Claude workers here, on another Mac or on f3a, when you received a brief from another agent, and before working with hc, herdr-app or a terminal Mike wants to see or type into.
 ---
 
-# Herdr
+# Agent team
 
-The commands change between releases, so read the installed manual before the first use in a session:
+These are our own rules (Mike, 19 Dec 2026). How Herdr itself works is in its official manuals, which come with the
+programs and match the installed version. Read them before the first use in a session, don't copy them in here, and
+where a command differs, the manual is right:
 
 - `~/.local/bin/hc --skill`: programs, workers, messages, waits, files, remote machines.
 - `~/.local/bin/herdr-app --skill`: the window, spaces, tabs, panes, focus. Needed for visible workers.
 
-The Homebrew `herdr` multiplexer is a different server. Don't use it.
+The Homebrew `herdr` multiplexer is a different server. Don't use it. A skill named `herdr` would be the official one,
+never ours.
 
 ## If you received a brief
 
@@ -30,9 +33,9 @@ The Homebrew `herdr` multiplexer is a different server. Don't use it.
 
 | Vehicle | Take it when |
 |---|---|
-| **Yourself** | It fits this turn, is tightly coupled, or is a design decision. A brief plus a check costs more than a small edit. |
+| **Yourself** | It fits this turn, is tightly coupled, or is a design decision. A brief plus a check costs more than a small edit. Keep planning, design, checking and merging. |
 | **Subagent** inside your own session | The first choice whenever you need only a conclusion: reading many files, a search, research, a long test run. No brief file, no messages, no cleanup. It is invisible to Mike, shares your plan's quota and ends with you. |
-| **Worker in a tab** (`hc`) | A whole larger piece of work: another model, another Mac, or something Mike may want to watch or steer. One at a time is the norm. |
+| **Worker in a tab** (`hc`) | Legwork goes to a Pi worker by default: implementation to a fixed design, tests, measurements, data, documents. They are fast and cheap, and you keep your head free (Mike, 19 Dec 2026). Also for another model, another Mac, or something Mike may want to watch. Up to three at once. |
 | **Workers as panes in one tab** | Two or three workers that Mike wants to see side by side. |
 | **Agent council** | Rare and expensive, only with Mike's yes: which direction should a project take? Every model family answers independently. [references/council.md](references/council.md) |
 | **Hidden `hc` terminal** | Builds, tests, servers. It shows under its parent in the agents list. |
@@ -48,7 +51,7 @@ for an independent opinion take another model family.
 - Give one worker the whole piece and let it use subagents, rather than cutting it up for several. Each extra
   worker costs a brief, messages, a check and a merge, and agents that share a code base get in each
   other's way (Mike, 19 Dec 2026; CooperBench, arXiv 2601.13295). Several at once only when the parts are
-  large, independent and touch different files. Otherwise one after the other.
+  independent and touch different files, three at most. Otherwise one after the other.
 
 ### 3. Choose the worker and write the brief
 
@@ -78,8 +81,7 @@ model on its screen. Leave out `--on` for this Mac. Don't start workers with a b
   doesn't when you start coordinating: `agent-queue space "<project or topic>"`.
 - **Panes:** start the first worker as above, take its tab `id` from `herdr-app ls`, and add
   `--tab <id>` to the others. They join as split panes and the focus stays where it is.
-  To show a *hidden* worker beside the focused pane: `herdr-app do terminal.keep --terminal <t> --place
-  right`. It takes the focus, so only on request. `terminal.park` hides it again.
+  Showing a *hidden* worker takes the focus, so only on request.
 - Always pass `--cwd` with a project folder: agents ask for trust in the home folder every time.
 - `~/Developer` is trusted for every agent on every Mac (Mike, 19 Dec 2026), set through chezmoi. If an
   agent still asks there, run `chezmoi apply` on that Mac and start it again. For any other folder a
