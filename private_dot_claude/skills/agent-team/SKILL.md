@@ -135,16 +135,21 @@ long pause to a fresh one with the report.
 Before you finish, `agent-queue list` shows none of your tasks. Never close a worker you didn't start, and
 never restart the core or the app.
 
-**Learn while the work runs** (Mike, 19 Dec 2026: the skills are "constantly updated during your learning process. And the agents profit from it").
+**Learn while the work runs** (Mike, 19 Dec 2026: the skills are "constantly updated during your learning process. And the agents profit from it"; and: "always update the agent skill and the
+preset processing skill to record our learning and improve over time"). Work isn't finished until its lesson is recorded.
+Every report ends with `Learned:`, at most three lines. You add what you learned yourself the same hour, small things without waiting for a round.
 In a job with many similar parts, one worker is the skill keeper. After about every four closed tasks, and at the end, it gets a round:
 
 1. It reads new reports, check reports, questions and session logs, and updates the project's own skill for that kind of work: what worked, what
    cost time, which error a checker found and the test that would have caught it. Every rule points to its observation, disproved rules go.
 2. What concerns teamwork itself (briefs, hosts, checks, the queue) it proposes to the controller, who puts it into this skill the same day.
 3. The controller merges the skill at once and sends every running worker the two or three new lessons that help it now, with `agent-queue send`.
+   A mistake that comes back after a message becomes a default, a limit or a test in the tool. On 19 Dec 2026 the request for two threads per test run
+   was not read and blocked f3a for minutes; the same limit in the project's test setup reached everybody. The limit of four agents is in `agent-queue` for that reason.
 4. Every new brief names the skill, and every checker tests against it. The next round looks whether the lesson really helped.
 
-**After a crash or a new session:** workers go on without you. `agent-queue list` shows what is open, `show <id>` the
+**After a crash, a compact or a new session:** read the project's handover first, stop surplus `agent-queue wait` runs until one is left, then look at
+load, memory and unread messages of every worker. Workers go on without you. `agent-queue list` shows what is open, `show <id>` the
 brief, reports and messages, `take <id>` makes it yours. Take only tasks whose controller is gone.
 
 **Files.** What passes between agents is kept in `~/AgentLog`, not in `/tmp` or a repository: `tasks/<host>/` gets brief,

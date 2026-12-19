@@ -16,7 +16,8 @@ Done when: <exact commands that must pass, and the bar beyond "it runs">
 Research: <what to look up online first, known leads; the worker looks for solutions itself>
 Stop and report BLOCKED if: <premise wrong, scope has to grow, or still stuck after online research and three different approaches>
 Commit: <on branch X | leave uncommitted>. Don't push, publish or message anyone else.
-Report: <path>. First line DONE or BLOCKED. Then changes, checks with exit status, not checked,
+Report: <path>. First line DONE or BLOCKED. Last `Learned:`, at most three lines: what cost time, what worked, which rule or skill line was wrong or missing.
+Between them changes, checks with exit status, not checked,
 created outside the worktree, surprises.
 ```
 
