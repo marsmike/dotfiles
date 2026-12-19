@@ -132,6 +132,8 @@ Read [references/verify.md](references/verify.md) before accepting a result. A r
 Reported is not accepted. After your check: `agent-queue close <id> accepted`, or `rejected|cancelled|handed-off --note
 "<why>"`. It despawns the worker. Rework goes to the same worker with `send` while its cache is warm, after a
 long pause to a fresh one with the report.
+Before closing, look at two things: `agent-queue list` says `worker done`, not `worker working`, and `git status` in its worktree is empty. `delivered` alone can
+mean that it has gone on with the next message (19 Dec 2026: a worker was closed in the middle of an urgent fix). Check cleanups it reports, too.
 Before you finish, `agent-queue list` shows none of your tasks. Never close a worker you didn't start, and
 never restart the core or the app.
 
