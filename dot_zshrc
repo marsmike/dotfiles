@@ -313,8 +313,6 @@ function oclm() { _oc lmstudio/qwen3.8-27b-splash "$@"; }       # fully local
 unalias pd 2>/dev/null
 function pd() { ollama launch pi --model deepseek-v4.1-flash:1214-cloud -- "$@"; }
 alias p='pi'                                           # Pi configured default
-alias pk='pi --model ollama/kimi-k3:cloud'             # Kimi K3 via Ollama cloud
-alias pg='pi --model ollama/glm-5.3:cloud'             # GLM 5.3 via Ollama cloud
 
 # Codex — ChatGPT login; yolo by default (approval_policy never, no sandbox); profiles are ~/.codex/<name>.config.toml
 alias cx='codex'                                       # gpt-6.3-astra high — default
@@ -405,8 +403,6 @@ OpenCode (Ollama cloud via the local daemon; /models to switch inside):
 Pi:
   p     Pi configured default
   pd    deepseek-v4.1-flash:1214-cloud - pinned Ollama cloud
-  pk    kimi-k3            - Ollama cloud
-  pg    glm-5.3            - Ollama cloud
 
 Codex (ChatGPT login, yolo; any profile: codex -p <name>):
   cx    gpt-6.3-astra high - default
@@ -429,7 +425,7 @@ function agents() {
   local -a rows=(
     '173|claude  |cc sonnet-5.5 · cco opus-5.5 · ccf fable-5.2 · cch haiku · cclm local'
     '109|opencode|oc glm-5.3 · ock kimi-k3 · ocf glm-5.3-flash · ocd ds-v4.1-flash · oclm local'
-    '150|pi      |p default · pd deepseek 1214 · pk kimi-k3 · pg glm-5.3'
+    '150|pi      |p default · pd deepseek 1214'
     '250|codex   |cx astra-6.3 · cxa astra · cxf sol-fast · cxl luna · cxlmf3a local'
     '75|agy     |ag neon-high yolo'
   )
