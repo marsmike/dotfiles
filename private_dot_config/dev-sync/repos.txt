@@ -23,6 +23,7 @@ music-lab
 musicfreak
 raise-merch
 setup
+strawfire-marketing
 strawfire-songs
 strawfire-sub
 synthlab
