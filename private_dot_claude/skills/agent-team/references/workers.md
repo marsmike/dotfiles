@@ -10,7 +10,7 @@
 | Try to disprove finished work | `verifier` | Antigravity, Gemini 4 Neon High |
 | Independent opinion, complex topics, disputed results | `astra-worker` | Codex, GPT-6.3 Astra High (`cx`) |
 | Security review, deliberate second opinion (read-only, expensive) | `second-opinion` | OpenCode, Kimi K3.1 Pro (`oc`) |
-| Permitted sensitive work, including authorized decryption | `pi-worker` only | Only the pinned Pi route. Keep keys, plaintext and sensitive material out of cloud prompts, tool output and reports. Process locally and report redacted evidence. |
+| Permitted sensitive work, including authorized decryption. Every encrypted part of Mike's own files goes to a Pi worker that decrypts it (Mike, 19 Dec 2026), started with `--private` | `pi-worker` only, also for the check | Only the pinned Pi route. Keep keys, plaintext and sensitive material out of cloud prompts, tool output and reports. Process locally and report redacted evidence. |
 
 Author and reviewer are different model families: Neon or Astra checks Opus and Pi, Astra or Kimi checks
 Neon, Neon or Opus checks Astra. Fable (`ccf`) has no worker role. `hc templates` lists what is installed.
