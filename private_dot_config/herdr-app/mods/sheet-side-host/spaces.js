@@ -15,6 +15,9 @@ export function place(s, ps) {
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 
+// Machine groups, top to bottom, the same on every Mac (Mike, 2026-12-19). Others follow by name.
+const MACHINE_ORDER = ["mbair.home", "mbp14.home", "mbp16.home"];
+
 function spaceLocations(sp, ps) {
   const spaceByTab = new Map();
   const cwdBySpace = new Map();
@@ -432,7 +435,8 @@ export class SpaceList {
       this.activeAt = rows.findIndex(r => r.w.active);
       return rows.map(draw);
     }
-    const machineNames = [null, ...remote];
+    const rank = m => { const i = MACHINE_ORDER.indexOf(m ?? localName); return i < 0 ? MACHINE_ORDER.length : i; };
+    const machineNames = [null, ...remote].sort((a, b) => rank(a) - rank(b));
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
       const repair = this.reconnecting[m];

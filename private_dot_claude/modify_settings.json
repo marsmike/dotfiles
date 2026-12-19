@@ -40,15 +40,8 @@ STATUSLINE="$(jq -n --arg cmd "$CCSTATUSLINE" '{
 EXISTING="$(cat)"
 [ -n "$EXISTING" ] || EXISTING='{}'
 
-# vault-guard: PreToolUse hook making deletes inside the Obsidian vault
-# recoverable (rm -> trash). The vault stays writable — it is the memory
-# substrate — so only the irreversible op is gated. Added idempotently to the
-# Bash matcher, alongside whatever else that matcher already runs.
-GUARD="$(jq -n --arg cmd "python3 '$HOME/.claude/hooks/vault-guard.sh'" '{
-  type: "command",
-  command: $cmd,
-  timeout: 10
-}')"
+# vault-guard (Mike, 2026-12-19): removed, the vault has its own backup. The filter below drops the
+# entry a Mac still carries.
 
 # scalable-guard: PreToolUse hook enforcing the broker rules on the Scalable
 # MCP in code (broker account only, never the Tagesgeldkonto; submit_* only
@@ -112,7 +105,7 @@ case "$PERMISSION_MODE" in
     ;;
 esac
 
-echo "$EXISTING" | jq --argjson sl "$STATUSLINE" --argjson guard "$GUARD" --argjson sguard "$SCALABLE_GUARD" --arg model "$MODEL" --arg sub "$SUBAGENT_MODEL" --arg sonnet "$SONNET" --arg haiku "$HAIKU" --arg mode "$PERMISSION_MODE" --arg idlemin "$IDLE_COMPACT_MIN_TOKENS" --argjson window "$AUTO_COMPACT_WINDOW" '
+echo "$EXISTING" | jq --argjson sl "$STATUSLINE" --argjson sguard "$SCALABLE_GUARD" --arg model "$MODEL" --arg sub "$SUBAGENT_MODEL" --arg sonnet "$SONNET" --arg haiku "$HAIKU" --arg mode "$PERMISSION_MODE" --arg idlemin "$IDLE_COMPACT_MIN_TOKENS" --argjson window "$AUTO_COMPACT_WINDOW" '
     .statusLine = $sl
   | .model = $model
   | del(.advisorModel)
@@ -132,18 +125,8 @@ echo "$EXISTING" | jq --argjson sl "$STATUSLINE" --argjson guard "$GUARD" --argj
     else del(.skipDangerousModePermissionPrompt) end
   | .hooks.PreToolUse = (
       (.hooks.PreToolUse // [])
-      | map(if .hooks then .hooks |= map(select((.command // "") | test("^rtk hook\\b|(^|/)rtk-rewrite\\.sh\\b") | not)) else . end)
-      | if any(.[]; .matcher == "Bash") then
-          map(
-            if .matcher == "Bash" then
-              .hooks = (
-                (.hooks // [])
-                | if any(.[]; (.command // "") | test("vault-guard"))
-                  then . else . + [$guard] end
-              )
-            else . end
-          )
-        else . + [{matcher: "Bash", hooks: [$guard]}] end
+      | map(if .hooks then .hooks |= map(select((.command // "") | test("^rtk hook\\b|(^|/)rtk-rewrite\\.sh\\b|(^|/)vault-guard\\.sh\\b") | not)) else . end)
+      | map(select((.hooks // []) | length > 0))
       | if any(.[]; any(.hooks[]?; (.command // "") | test("scalable-guard")))
         then . else . + [$sguard] end
     )
