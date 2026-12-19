@@ -1,13 +1,13 @@
 #!/usr/bin/python3 -S
 """Claude Code status line: one line, no network, no credentials.
 
-  Opus 5.5 high | dotfiles main | ctx 42.8k/717k 5% | in 170k out 338 hit 89% | 7d 4% ↻6d0h
+  Opus 5.5 high | dotfiles main | ctx 42.8k/717k 5% | in 170k out 338 hit 89% | wk 4% ↻6d0h
 
 ctx  tokens in the context (as /context counts them) / the point where auto-compaction
      fires, and percent of THAT point: 100% means "compacts now".
 in   all input tokens of the main conversation, cached ones included; hit is the cached
      share of them. Subagents and side requests (titles, suggestions) are not counted.
-5h, 7d  used share of the limit and time until it resets. Claude Code sends only the
+5h, wk  used share of the limit and time until it resets. Claude Code sends only the
      windows the plan has; a missing one is left out.
 
 A value Claude Code does not expose is left out, never guessed. Claude Code passes the
@@ -182,7 +182,7 @@ def session_tokens(p):
 def limits(p):
     """[(label, percent, time to reset)] for the windows Claude Code reports."""
     out = []
-    for key, label in (("five_hour", "5h"), ("seven_day", "7d")):
+    for key, label in (("five_hour", "5h"), ("seven_day", "wk")):
         w = (p.get("rate_limits") or {}).get(key) or {}
         if w.get("used_percentage") is None:
             continue

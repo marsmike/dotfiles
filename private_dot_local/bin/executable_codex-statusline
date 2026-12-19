@@ -55,6 +55,13 @@ def short(name, width):
     return name if len(name) <= width else name[:width - 6] + "…" + name[-5:]
 
 
+def tokens(n):
+    for size, unit in ((1e6, "M"), (1e3, "k")):
+        if n >= size * 0.99995:
+            return f"{n / size:.1f}".removesuffix(".0") + unit
+    return str(n)
+
+
 def countdown(reset, now):
     seconds = reset - now
     if seconds >= 86400:
@@ -87,12 +94,11 @@ def render(state):
     context = usage.get("context", {})
     used = context.get("used_tokens")
     if used is not None:
-        label = f"ctx {used}"
+        label = f"ctx {tokens(used)}"
         # The snapshot's used_percentage is relative to the usable window.
         # Only apply the managed threshold to its matching window.
         if context.get("context_window_size") == WINDOW:
-            limit = f"{LIMIT // 1000}k" if LIMIT % 1000 == 0 else str(LIMIT)
-            label += f"/{limit} {min(100, used * 100 // LIMIT)}%"
+            label += f"/{tokens(LIMIT)} {min(100, used * 100 // LIMIT)}%"
         add("usage", label)
 
     total = usage.get("total") or {}
@@ -101,9 +107,9 @@ def render(state):
     cached = total.get("cache_read_input_tokens")
     counts = []
     if inputs is not None:
-        counts.append(f"in {inputs}")
+        counts.append(f"in {tokens(inputs)}")
     if outputs is not None:
-        counts.append(f"out {outputs}")
+        counts.append(f"out {tokens(outputs)}")
     if inputs and cached is not None:
         counts.append(f"hit {cached * 100 / inputs:.1f}%")
     add("usage", " ".join(counts))

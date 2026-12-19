@@ -20,7 +20,7 @@ export interface Colorizer {
 }
 
 const PLAIN: Colorizer = { fg: (_color, text) => text };
-const SEP = " · ";
+const SEP = " | ";
 const LIMIT_REFRESH_MS = 60_000;
 
 export interface SessionTokenStats {
@@ -227,7 +227,7 @@ function buildParts(data: StatusData, tier: number, now: number): Piece[] {
 
 	if (data.tokens) {
 		const { input, output, hitRate } = data.tokens;
-		let text = `↑${formatTokens(input)}↓${formatTokens(output)}`;
+		let text = `in ${formatTokens(input)} out ${formatTokens(output)}`;
 		if (hitRate !== undefined) text += ` hit ${formatPercent(hitRate, tokenDecimals)}`;
 		parts.push({ text, color: "text" });
 	}
