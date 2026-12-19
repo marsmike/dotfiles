@@ -40,6 +40,19 @@ rm $FAKE/typed; $Q send $id "are you there" >/dev/null; echo done > $FAKE/status
 ok "finished worker is woken once, then reported" '[ $a = 3 ] && [ $(wc -l < $FAKE/typed) = 1 ] && grep -q "react" $FAKE/o'
 $Q check $id >/dev/null; echo "" > $FAKE/status; $Q wait --timeout 100 > $FAKE/o; ok "a terminal without an agent is reported" '[ $? = 3 ] && grep -q "no agent" $FAKE/o'
 $Q rpc 000000 <<< '{"op":"unread"}' 2>/dev/null; ok "unknown task fails" '[ $? = 1 ]'
+# From the second round of the review
+$Q check $id >/dev/null; echo working > $FAKE/status; $Q report $id done same >/dev/null; $Q read >/dev/null; $Q send $id "redo it" >/dev/null; $Q check $id >/dev/null
+$Q report $id done same > $FAKE/o; ok "an old report repeated after new instructions is refused" '[ $? = 3 ] && grep -q "what is new" $FAKE/o'
+$Q report $id done new >/dev/null; { sleep 0.4; $Q read $id 2>/dev/null; } | true; ok "a reader that can't print loses nothing" '$Q read $id | grep -q DONE'
+$Q send $id "not yet" >/dev/null; P(){ $Q rpc $id <<< '{"op":"post","try":"x1","kind":"done","text":"stale","report":null,"body":null}'; }
+P >/dev/null; $Q check $id >/dev/null; P > $FAKE/o; ok "a lost refusal stays a refusal" 'grep -q "not yet" $FAKE/o && ! $Q read | grep -q stale'
+mkdir $AGENT_QUEUE_DIR/bad000; echo "{" > $AGENT_QUEUE_DIR/bad000/task.json; $Q health 2>/dev/null > $FAKE/o; ok "a broken task doesn't stop the health check" 'grep -q "^$id" $FAKE/o'; rm -r $AGENT_QUEUE_DIR/bad000
+python3 - $AGENT_QUEUE_DIR/$id/task.json <<'P2'
+import json,sys
+d=json.load(open(sys.argv[1])); del d["picked"]; json.dump(d,open(sys.argv[1],"w"))
+P2
+$Q send $id "old format" >/dev/null 2>&1; ok "tasks of the previous version still work" '[ $? = 0 ]'; $Q check $id >/dev/null
+touch $FAKE/no-controller; $Q health > $FAKE/o; ok "a busy worker without a controller is noticed" 'grep -q "no controller" $FAKE/o'; rm $FAKE/no-controller
 # Visibility and health
 ok "the worker gets a tab in the controller's space" 'grep -q "herdr.space=sp1" $FAKE/run'
 ok "state and message are on the terminal" 'grep -q "aq.state=delivered aq.note=v2" $FAKE/labels && grep -q "aq.state=blocked aq.note=v3 failed" $FAKE/labels'
@@ -54,7 +67,7 @@ $Q wait --timeout 20 >/dev/null; a=$?; $Q wait --timeout 1 >/dev/null; b=$?; ok 
 H look 0; $Q health >/dev/null; ok "health recovers" '[ $? = 0 ] && tail -1 $FAKE/labels | grep -qv problem'
 echo idle > $FAKE/status; touch $FAKE/no-controller; $Q health > $FAKE/o; $Q health > $FAKE/o; ok "a lost controller is noticed" 'grep -q "no controller" $FAKE/o'; rm $FAKE/no-controller
 echo blocked > $FAKE/status; $Q send $id go >/dev/null; $Q wait --timeout 40 > $FAKE/o; ok "blocked worker is reported" '[ $? = 3 ] && grep -q "is blocked" $FAKE/o'
-echo gone > $FAKE/status; $Q wait --timeout 5 > $FAKE/o; ok "vanished worker is reported" '[ $? = 3 ] && grep -q gone $FAKE/o'
+echo gone > $FAKE/status; $Q wait --timeout 5 > $FAKE/o; ok "vanished worker is reported, also on the controller" '[ $? = 3 ] && grep -q gone $FAKE/o && grep -q "aq.alert=worker gone" $FAKE/labels'
 echo working > $FAKE/status; HC_TERMINAL_ID=t2 $Q wait 2>/dev/null; ok "another controller has nothing to wait for" '[ $? = 2 ]'
 HC_TERMINAL_ID=t2 $Q take $id >/dev/null; $Q check $id >/dev/null; $Q report $id done final >/dev/null; HC_TERMINAL_ID=t2 $Q read >/dev/null; HC_TERMINAL_ID=t2 $Q close $id accepted > $FAKE/o; ok "take and close despawn" 'grep -q despawned $FAKE/o'
 $Q check $id 2>$FAKE/o; ok "closed task tells the worker to stop" '[ $? = 6 ] && grep -q "Stop working" $FAKE/o'

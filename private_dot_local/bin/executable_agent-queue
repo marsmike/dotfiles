@@ -42,7 +42,7 @@ from pathlib import Path
 
 ROOT = Path(os.environ.get("AGENT_QUEUE_DIR") or Path.home() / ".local/state/agent-queue")
 HC = os.environ.get("AGENT_QUEUE_HC") or str(Path.home() / ".local/bin/hc")
-HOST = socket.gethostname()
+HOST = socket.gethostname().replace("-wifi.", ".")   # on Wi-Fi a Mac calls itself mbair-wifi.home, hc knows mbair.home
 ME = os.environ.get("HC_TERMINAL_ID")
 MAX_OPEN = 3            # Mike, 2026-12-19: normally one worker, three at most
 PICKUP = 90             # seconds a worker has to read its brief
@@ -89,7 +89,9 @@ def folder(tid):
 
 def load(tid):
     try:
-        return json.loads((folder(tid) / "task.json").read_text())
+        task = json.loads((folder(tid) / "task.json").read_text())
+        task.setdefault("picked", task["created"])      # tasks from before this field
+        return task
     except FileNotFoundError:
         die(f"no task {tid} on {HOST}")
 
@@ -130,19 +132,27 @@ def unread(task, to):
     return [m for m in task["messages"] if m["to"] == to and not m["read"]]
 
 
-def claim(tid):
-    """The controller's unread messages, marked read in the same step so that two readers never get one twice."""
+def hand_over(tid):
+    """Print the controller's unread messages and mark them read in one locked step: two readers never get
+    the same one, and if printing fails nothing is marked."""
     with change(tid) as task:
         messages = unread(task, "controller")
+        show_messages(task, messages)
+        sys.stdout.flush()
         for m in messages:
             m["read"] = int(time.time())
-    return task, messages
+    return len(messages)
 
 
 def tasks(ids=(), everything=False):
     if ids:
         return [load(i) for i in dict.fromkeys(ids)]
-    found = [json.loads(p.read_text()) for p in ROOT.glob("*/task.json")]
+    found = []
+    for p in ROOT.glob("*/task.json"):
+        try:
+            found.append(load(p.parent.name))
+        except (ValueError, KeyError) as e:
+            print(f"agent-queue: can't read {p}: {e}", file=sys.stderr)
     found = [t for t in found if everything or t["state"] != "closed"]
     return sorted(found, key=lambda t: t["created"])
 
@@ -240,6 +250,18 @@ def publish(task, h=None):
                 save_health(task["id"], h)
 
 
+def tell_controller(controller):
+    """False when the controller's terminal is gone. Vanished workers are shown on it, as they have no tab left."""
+    _, d = hc_json("get", controller)
+    if d.get("state") != "live":
+        return False
+    lost = [t["subject"] for t in tasks() if t["controller"] == controller and saved_health(t["id"]).get("problem") == "is gone"]
+    text = f"worker gone: {', '.join(lost)}"[:140] if lost else ""
+    if text != ((d.get("labels") or {}).get("aq.alert") or ""):
+        hc_json("label", controller, f"aq.alert={text}")
+    return True
+
+
 def health(task):
     """Look at a worker, remember since when it is like that, and return what is wrong with it, or None."""
     h, t, now = saved_health(task["id"]), time.time(), live(task)
@@ -260,7 +282,7 @@ def health(task):
             problem = "has an unread message and doesn't react"
     elif now in ("idle", "done") and since > QUIET and task["state"] == "working":
         problem = "stopped without a report"
-    elif now == "gone":
+    elif now == "gone" and task["state"] != "delivered":
         problem = "is gone"
     elif now in ("blocked", "error") and since > 10:
         problem = f"is {now}: a dialog, a sign-in or an error"
@@ -270,12 +292,12 @@ def health(task):
         problem = "has no agent in its terminal: it exited or never started"
     elif not task["picked"] and t - task["created"] > PICKUP + 30:
         problem = "has not read its brief"
-    waiting = [m for m in unread(task, "controller") if t - m["at"] > UNREAD]
-    if not problem and (waiting or now in ("idle", "done")) and task["controller"] and \
-            hc_json("get", task["controller"])[1].get("state") != "live":
-        problem = f"has no controller any more: agent-queue take {task['id']}"
-    elif not problem and waiting:
+    if not problem and any(t - m["at"] > UNREAD for m in unread(task, "controller")):
         problem = f"has been waiting {UNREAD // 60} minutes for its controller to read the queue"
+    h["problem"] = problem
+    save_health(task["id"], h)
+    if task["controller"] and not tell_controller(task["controller"]) and problem != "is gone":
+        problem = f"has no controller any more: agent-queue take {task['id']}"
     h.update(problem=problem, checked=t)
     publish(task, h)
     save_health(task["id"], h)
@@ -367,8 +389,7 @@ def c_wait(a):
         found = False
         for task in mine(a.ids):
             if unread(task, "controller"):
-                show_messages(*claim(task["id"]))
-                sys.stdout.flush()
+                hand_over(task["id"])
                 found = True
         if found:
             return 0
@@ -402,9 +423,7 @@ def c_wait(a):
 def c_read(a):
     count = 0
     for task in mine(a.ids):
-        task, messages = claim(task["id"])
-        show_messages(task, messages)
-        count += len(messages)
+        count += hand_over(task["id"])
     if not count:
         print("nothing new")
 
@@ -412,7 +431,10 @@ def c_read(a):
 def c_health(a):
     bad = 0
     for task in tasks():
-        problem = health(task)
+        try:
+            problem = health(task)
+        except Exception as e:           # one broken task must not hide the others
+            problem = f"can't be checked: {type(e).__name__}: {e}"
         bad += bool(problem)
         if problem or not a.quiet:
             print(f"{time.strftime('%d.%m. %H:%M ') if a.quiet else ''}{task['id']}  {'x' if problem else 'ok'}  "
@@ -490,6 +512,8 @@ def c_close(a):
             die(f"{a.id} is {task['state']}: there is no report that says done since your last message, so nothing to accept")
         task.update(reason=a.reason, note=a.note, closed=int(time.time()))
         state(task, "closed", " ".join(filter(None, [a.reason, a.note])))
+    if task["controller"]:
+        tell_controller(task["controller"])
     if task["worker"] and not a.keep:
         hc_json("kill", task["worker"])
         hc_json("rm", task["worker"])
@@ -526,12 +550,18 @@ def step(tid, ask):
                 if m["id"] in ask["ids"]:
                     m["read"] = int(time.time())
         elif op == "post":
-            last = task["messages"][-1] if task["messages"] else {}
-            if last.get("to") == "controller" and (last["kind"], last["text"], last.get("body")) == (
-                    ask["kind"], ask["text"], ask["body"]):      # a repeated try after a lost answer
-                return {"stored": True}
+            refused = task.setdefault("refused", {})
+            if ask["try"] in refused:    # the refusal got lost on the way: give the same one again
+                return {"messages": [m for m in task["messages"] if m["id"] in refused[ask["try"]]]}
+            same = [i for i, m in enumerate(task["messages"]) if (m["to"], m["kind"], m["text"], m.get("body")) ==
+                    ("controller", ask["kind"], ask["text"], ask["body"])]
+            if same and not any(m["to"] == "worker" for m in task["messages"][same[-1]:]):
+                return {"stored": True}  # a repeated try after a lost answer
             if waiting:
+                refused[ask["try"]] = [m["id"] for m in waiting]
                 return {"messages": waiting}
+            if same:
+                return {"old": True}
             path = None
             if ask["report"] is not None:
                 path = folder(tid) / f"report-{1 + sum(1 for m in task['messages'] if m['report'])}.md"
@@ -576,7 +606,7 @@ def give(ref, answer):
     """Print the controller's messages, then confirm them."""
     messages = answer.get("messages") or []
     for m in messages:
-        print(f"From your controller, {age(m['at'])} ago:\n  {m['text']}")
+        print(f"Message {m['id']} from your controller, {age(m['at'])} ago:\n  {m['text']}")
     sys.stdout.flush()
     if messages:
         call(ref, "got", ids=[m["id"] for m in messages])
@@ -594,6 +624,7 @@ From the controller agent, not typed by Mike. Work in {t['cwd']}.
 ## Talking to your controller
 Only through these commands. Never type into its terminal (no hc send).
 - Before each new step, and after long commands: agent-queue check {ref}
+  The same message number twice is the same message: do it once.
 - A question that blocks you: agent-queue ask {ref} "<question>"
 - When done or blocked, once: agent-queue report {ref} done|blocked "<result in one line>" --file <your report.md>
   The file is copied to the controller. Then end your turn. If you are needed again, you are woken.""")
@@ -608,9 +639,13 @@ def w_check(a):
 
 def w_post(a, kind, text, report, what):
     body = hashlib.sha256(report.encode()).hexdigest() if report is not None else None
-    answer = call(a.ref, "post", kind=kind, text=text, report=report, body=body)
+    answer = call(a.ref, "post", kind=kind, text=text, report=report, body=body, **{"try": secrets.token_hex(8)})
     if answer.get("stored"):
         return True
+    if answer.get("old"):
+        print(f"NOT {what}: exactly this was delivered before your controller's last message. Do what that message says, "
+              "and say in the text what is new.")
+        return False
     give(a.ref, answer)
     print(f"\nNOT {what}: the messages above came first. Deal with them, then try again if it is still needed.")
     return False

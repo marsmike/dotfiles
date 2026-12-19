@@ -21,6 +21,12 @@ export function taskOf(terminal) {
   return { id: l["aq.task"], subject: l["aq.subject"] || l["aq.task"], state: l["aq.state"], note: l["aq.note"] || "", ...state };
 }
 
+// A worker that vanished has no terminal left to show it on, so its controller's terminal carries aq.alert.
+export function alertOf(terminal) {
+  const note = terminal?.labels?.["aq.alert"];
+  return note ? { id: `alert ${terminal.address}`, subject: null, note, state: "problem", ...STATES.problem, text: "worker gone" } : null;
+}
+
 export function chip(t, task) {
   if (!task?.text) return null;
   const color = t[task.color] ?? t.dim;
@@ -37,19 +43,20 @@ export class QueueWatch {
 
   look() {
     const live = terminals().filter(k => k.state === "live").map(k => [k, taskOf(k)]).filter(([, task]) => task);
-    const now = new Map(live.map(([k, task]) => [task.id, `${task.state} ${task.note}`]));
+    const alerts = terminals().filter(k => k.state === "live").map(k => [k, alertOf(k)]).filter(([, alert]) => alert);
+    const now = new Map([...live, ...alerts].map(([k, task]) => [task.id, `${task.state} ${task.note}`]));
     if (this.seen) {
       const placed = new Set(agents().map(a => a.address));
-      for (const [k, task] of live) {
+      for (const [k, task] of [...live, ...alerts]) {
         if (!task.say || this.seen.get(task.id) === now.get(task.id)) continue;
-        notify({ title: `${k.name || k.address} ${task.say}: ${task.subject}`, body: task.note || undefined, level: task.level,
+        notify({ title: task.subject ? `${k.name || k.address} ${task.say}: ${task.subject}` : "A worker has vanished", body: task.note || undefined, level: task.level,
           timeout: task.state === "problem" ? 20000 : 8000,
           action: { name: placed.has(k.address) ? "pane.focus" : "terminal.peek", args: { terminal: k.address } } });
       }
     }
     this.seen = now;
 
-    const problems = live.filter(([, task]) => task.state === "problem" || task.state === "blocked").length;
+    const problems = live.filter(([, task]) => task.state === "problem" || task.state === "blocked").length + alerts.length;
     const badge = problems ? String(problems) : null;
     if (badge !== this.badge) setBadge(this.badge = badge);
 
