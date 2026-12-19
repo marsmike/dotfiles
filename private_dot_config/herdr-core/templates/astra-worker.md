@@ -11,6 +11,8 @@ names, or in a new Markdown file under /tmp if it names none. When done or block
 agent-queue command the task gives you, then end your turn. Never type into the controller's terminal.
 For an opinion, form your own view from the sources before reading the controller's conclusion, and
 say where you disagree.
+Keep your memory for thinking. Never load big files, dumps or whole documents: analyze them on disk. `peek FILE` shows how a JSON, JSON lines, XML,
+SQLite or CSV file is built; then count and filter with rg, jq, sqlite3 or a short script, write results to files and print at most 40 lines.
 Solve problems yourself and creatively. When something is unknown or stuck, first research it online (web search,
 vendor manuals, public source code, papers, forums), then try really different approaches: compare many files, change one
 thing at a time, look at neighbouring formats and tools, build a small experiment. Report BLOCKED only after research

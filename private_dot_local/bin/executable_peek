@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""peek FILE...: what is in a big file, in at most 40 lines, without loading it into an agent's memory.
+
+JSON and JSON lines: paths with type, count and one short example. XML: elements with count and attributes. SQLite: tables with rows and
+columns. CSV/TSV: columns with examples. Other text: size, lines, longest line. peek -n 80 FILE shows more lines. Reads only.
+"""
+import argparse
+import collections
+import csv
+import json
+import re
+import sqlite3
+import sys
+from pathlib import Path
+
+
+def short(v, n=40):
+    s = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+    s = " ".join(s.split())
+    return s if len(s) <= n else s[:n] + "..."
+
+
+def shape(values):
+    """{path: [count, types, example]} of nested JSON; list positions and keys that look like data become * ."""
+    out = {}
+
+    def walk(v, path, depth):
+        e = out.setdefault(path or ".", [0, collections.Counter(), None])
+        e[0] += 1
+        e[1][type(v).__name__] += 1
+        if depth > 8:
+            return
+        if isinstance(v, dict):
+            many = len(v) > 60
+            for k, x in v.items():
+                walk(x, f"{path}.{'*' if many else k}", depth + 1)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x, path + "[]", depth + 1)
+        elif e[2] is None and v not in ("", None):
+            e[2] = v
+
+    for v in values:
+        walk(v, "", 0)
+    return [f"{n:>9}  {p}  {'/'.join(t)}" + (f"  e.g. {short(x)}" if x is not None else "") for p, (n, t, x) in out.items()]
+
+
+def json_lines(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if line.strip():
+                yield json.loads(line)
+
+
+def look(path):
+    size = path.stat().st_size
+    with open(path, "rb") as f:
+        start = f.read(4096)
+    name = path.suffix.lower()
+    if start.startswith(b"SQLite format 3"):
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        tables = [r[0] for r in db.execute("select name from sqlite_master where type='table' order by name")]
+        return "SQLite", [f"{db.execute(f'select count(*) from [{t}]').fetchone()[0]:>9}  {t}: " + ", ".join(
+            c[1] for c in db.execute(f"pragma table_info([{t}])")) for t in tables]
+    if b"\0" in start:
+        return "binary", [f"first bytes {start[:24].hex(' ')}"]
+    if name in (".jsonl", ".ndjson"):
+        return "JSON lines", shape(json_lines(path))
+    if start.lstrip()[:1] in (b"{", b"["):
+        try:
+            return "JSON", shape([json.loads(path.read_text(encoding="utf-8", errors="replace"))])
+        except ValueError:
+            try:
+                return "JSON lines", shape(json_lines(path))
+            except ValueError:
+                pass
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if start.lstrip().startswith(b"<"):
+        tags = collections.defaultdict(lambda: [0, collections.Counter()])
+        for tag, attrs in re.findall(r"<([A-Za-z_][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*)", text):
+            tags[tag][0] += 1
+            tags[tag][1].update(re.findall(r"([\w:.-]+)\s*=", re.sub(r"\"[^\"]*\"|'[^']*'", "", attrs)))
+        return "XML", [f"{n:>9}  <{t}> " + ", ".join(f"{a} {c}" for a, c in at.most_common(14)) for t, (n, at) in sorted(tags.items(), key=lambda x: -x[1][0])]
+    if name in (".csv", ".tsv"):
+        rows = list(csv.reader(text.splitlines(), delimiter="\t" if name == ".tsv" else ","))
+        return f"table, {max(len(rows) - 1, 0)} rows", [f"{c}: " + " | ".join(short(r[i], 30) for r in rows[1:4] if i < len(r)) for i, c in enumerate(rows[0] if rows else [])]
+    lines = text.splitlines()
+    return "text", [f"{len(lines)} lines, longest {max(map(len, lines), default=0)}"] + [short(x, 150) for x in lines[:8]]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("files", nargs="+", type=Path)
+    ap.add_argument("-n", type=int, default=40, help="lines per file")
+    a = ap.parse_args()
+    bad = 0
+    for path in a.files:
+        try:
+            kind, lines = look(path)
+        except (OSError, ValueError, sqlite3.Error) as e:
+            print(f"{path}: {e}", file=sys.stderr)
+            bad = 1
+            continue
+        print(f"{path}: {path.stat().st_size:,} bytes, {kind}")
+        for line in lines[:a.n]:
+            print("  " + line[:220])
+        if len(lines) > a.n:
+            print(f"  ... {len(lines) - a.n} more lines, peek -n {len(lines)}")
+    return bad
+
+
+if __name__ == "__main__":
+    sys.exit(main())
