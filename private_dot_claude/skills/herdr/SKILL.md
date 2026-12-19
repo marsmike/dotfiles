@@ -67,8 +67,9 @@ hc run --bg --on mbp16.home --name "$name" --label herdr.space="$remote_space" -
 - Check `first_message` in the reply. `sent: false`: read the screen, clear the dialog, send the brief.
   Sent but no turn started: it may still be queued. Read the screen, and send again only when the
   brief is neither in the input line nor in the conversation. A second copy means the work is done twice.
-- A trust or sign-in question is Mike's: ask, or use a folder that is already trusted. Read which
-  option is highlighted before pressing enter. Update notes, recaps and warnings you may close with `esc`, but only while no
+- A trust or sign-in question is Mike's. Never grant it: use a folder that is already trusted, decline
+  for this session where the agent offers that (Pi does), or ask. Read which option is highlighted
+  before pressing enter. Update notes, recaps and warnings you may close with `esc`, but only while no
   turn is running: `esc` cancels it.
 - Check the model in the worker's footer. A tab or template name proves nothing. For sensitive work
   check it *before* the task: start the template with "Wait for my next message.", then send the brief.
