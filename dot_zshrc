@@ -231,6 +231,9 @@ function _cc() {
 
   local -a model_flag
   [[ -n "$model" ]] && model_flag=(--model "$model")
+  # Medium effort everywhere (Mike, 2026-12-19). Comes before the caller's own arguments, so
+  # `cco --effort high` still wins for one session.
+  model_flag+=(--effort medium)
 
   # -hr routes through `headroom wrap claude` instead of bare `claude`. Only
   # pass headroom's --1m when the model id itself already carries [1m] —
@@ -380,6 +383,8 @@ Claude Code (model versions pinned explicitly — bump them at each release):
   cclm  qwen3.8-27b-splash                 - local LM Studio @ localhost:1234
   cclmf3a qwen4-35b-a3b + MTP (~33 t/s)   - F3A homelab llama-swap @ f3a.home:8080
           CCLM_F3A_MODEL=ornith-q6-mtp cclmf3a  - same, on Ornith-35B
+
+cc/cco/cch/ccf start at medium effort; `cco --effort high` raises it for one session.
 
 All of the above run in the current checkout by default; -wt for isolation:
   <cmd>                  -> current checkout, on the branch that is out
