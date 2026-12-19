@@ -26,8 +26,9 @@ Do not start more agents or close the controller's terminal.
 
 ## If you are coordinating
 
-Follow `~/.claude/nodes/parallel-agents.md` for routing and isolation. Inspect `hc templates` first.
-Choose a fitting interactive launcher, give each worker an explicit name and use `hc run --bg`.
+Follow `~/.claude/nodes/parallel-agents.md` for roles, machines and isolation. Inspect `hc templates` first.
+Start each worker from its role template with the brief in the same `hc run --bg` and an explicit name.
+Check `first_message.sent` in the result.
 For visible work check `herdr-app ls` and match the actual space's machine. Label a hidden worker
 with `hc label <address> herdr.space=<unprefixed-space-id>` without launching a duplicate. Focus
 only on request. Verify the terminal in the app, the live provider and model, and a fresh context.

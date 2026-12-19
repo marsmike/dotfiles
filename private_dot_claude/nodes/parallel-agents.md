@@ -3,6 +3,10 @@
 Start with the Herdr skill at `~/.agents/skills/herdr/SKILL.md` and the relevant bundled manuals.
 Use `hc templates` to check worker launchers. Preserve the requested model and verification steps.
 
+Claude Code on Opus is the default controller. It keeps the plan, hands out the parts, and integrates.
+It delegates on its own when a task has two or more independent parts, or when a result needs a
+second model's view. Small or tightly coupled work it does itself.
+
 ## Route work before launching
 
 One controller checks prior results, defines acceptance tests and chooses independent scopes.
@@ -11,12 +15,20 @@ including remote tabs. With Mike's six-plus-six limit, use at most six workers h
 six more on `mbp16.home`. A worker receiving a brief reports to its controller and does not
 create another team. Keep sound and plugin work on Macs.
 
-| Assignment | Launcher |
-|---|---|
-| Hard reasoning, design, difficult implementation or adversarial review | Claude Code via the interactive zsh functions `cco` (Opus) or `ccf` (Fable) |
-| Bounded coding, data extraction or reproducible tests | `pi --provider ollama --model deepseek-v4.1-flash:1214-cloud` or `pd` |
-| Independent Antigravity review when useful | `ag` in interactive zsh |
-| Permitted sensitive work, including authorized decryption | Only the pinned Pi route. Keep keys, plaintext and sensitive material out of cloud prompts, tool output and reports. Use local processing with redacted evidence. |
+| Assignment | Template | Runs |
+|---|---|---|
+| Default: implementation, tests, data extraction, measurements | `pi-worker` | Pi, `(ollama) deepseek-v4.1-flash:1214-cloud` |
+| Complex implementation, design, debugging | `opus-worker` | Claude Code, Opus 5.5 (`cco`) |
+| Complex work from another model family; review of finished work | `antigravity` | Antigravity, Gemini 4 Neon High (`ag`) |
+| Independent opinion, complex topics, disputed results | `astra-worker` | Codex, GPT-6.3 Astra High |
+| Extra read-only security review | `second-opinion` | OpenCode, Kimi K3 |
+| Permitted sensitive work, including authorized decryption | `pi-worker` only | Only the pinned Pi route. Keep keys, plaintext and sensitive material out of cloud prompts, tool output and reports. Use local processing with redacted evidence. |
+
+Reviewer and author should be different models: Neon or Astra reviews what Opus or Pi wrote.
+Fable (`ccf`) has no default worker role.
+
+Machines: prefer the other Macs and keep the controller's responsive. From `mbp14`, use `mbp16.home`
+first and `mbair.home` for lighter work. Work that needs the controller Mac's plugins, devices or uncommitted files stays here.
 
 The launcher does not confer permission. If the required provider, release or account is
 unavailable, leave that worker idle and report the blocker. Verify the actual model and provider
@@ -39,23 +51,24 @@ machine's main branch has local commits.
 
 1. Inspect `hc ls --table` and `herdr-app ls`. Choose the controller's actual local space or
    the intended remote space. Check for duplicate assignments.
-2. Launch one fresh visible tab per assignment. Set shell variables for the actual space,
-   destination worktree and unique role. For Claude Code and Antigravity, start an interactive shell.
+2. Launch one fresh visible tab per assignment, with the template and the brief in one command.
+   The template waits until the agent is ready and then sends the brief.
 
 ```sh
-hc run --bg --name "$role" --label "herdr.space=$space" --cwd "$worktree" -- /bin/zsh -i
+hc run --bg --name "$role" --label "herdr.space=$space" --cwd "$worktree" pi-worker "$brief"
+hc run --bg --on mbp16.home --name "$role" --label "herdr.space=$remote_space" --cwd "$remote_worktree" opus-worker "$brief"
 ```
 
-For remote work add `--on mbp16.home` before `--` and use paths and the space ID from that Mac.
-For Pi the command after `--` can instead be the explicit Pi launch above. Match the returned
-terminal address to its tab in `herdr-app ls`. Use `herdr-app do tab.rename --id "$tab" --name "$name"`.
-Run the chosen zsh function in the new shell. For example, `hc keys "$worker" c c o enter`.
-Use the fully qualified address for remote workers. Verify the prompt and model with
-`hc read "$worker" | tail -6`. Check for an unsubmitted command before briefing.
+A remote template, path and space ID are the ones on that Mac. In `herdr-app ls` a remote space
+shows as `machine/sp…`: pass only the `sp…` part. Use the fully qualified address the launch
+returns for everything after. Require `first_message.sent: true`. If it is false, read the screen,
+clear the dialog (update notes, folder trust) and send the brief once. Verify the model with
+`hc read "$worker" | tail -6`. Name the tab with `herdr-app do tab.rename --id "$tab" --name "$name"`.
+For an agent without a template, start it directly. Codex always needs `--no-daemon`.
 
 3. For a reused Pi tab, send `hc keys "$worker" / n e w enter` and verify fresh context and
    the exact pinned tag. Keep the same session for follow-ups to the same task.
-4. For a plain launch, use `hc wait "$worker"` for readiness. Check the live prompt for a trust dialog or draft. Send one short brief with `hc send "$worker" "$brief"`. Treat Herdr addresses as mailboxes.
+4. For a launch without a template, use `hc wait "$worker"` for readiness. Check the live prompt for a trust dialog or draft. Send one short brief with `hc send "$worker" "$brief"`. Treat Herdr addresses as mailboxes.
    No external email is involved.
 
 ```text

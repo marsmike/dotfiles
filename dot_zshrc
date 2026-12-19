@@ -317,12 +317,13 @@ unalias pd 2>/dev/null
 function pd() { ollama launch pi --model deepseek-v4.1-flash:1214-cloud -- "$@"; }
 alias p='pi'                                           # Pi configured default
 
+# --no-daemon: otherwise Codex runs its commands in a shared server outside its Herdr terminal.
 # Codex — ChatGPT login; yolo by default (approval_policy never, no sandbox); profiles are ~/.codex/<name>.config.toml
-alias cx='codex'                                       # gpt-6.3-astra high — default
-alias cxa='codex -p astra'                             # gpt-6.3-astra high, plan xhigh — hard problems
-alias cxf='codex -p sol-fast'                          # gpt-6-sol, priority tier
-alias cxl='codex -p luna'                              # gpt-6-luna low — cheap/quick
-alias cxlmf3a='codex -p qwen4-f3a'                     # local Qwen4-35B-A3B on the F3A (no OpenAI account)
+alias cx='codex --no-daemon'                           # gpt-6.3-astra high — default
+alias cxa='codex --no-daemon -p astra'                             # gpt-6.3-astra high, plan xhigh — hard problems
+alias cxf='codex --no-daemon -p sol-fast'                          # gpt-6-sol, priority tier
+alias cxl='codex --no-daemon -p luna'                              # gpt-6-luna low — cheap/quick
+alias cxlmf3a='codex --no-daemon -p qwen4-f3a'                     # local Qwen4-35B-A3B on the F3A (no OpenAI account)
 
 # Antigravity — Google account login (browser on first run). Default model Gemini 4 Neon (High)
 # and Tool Permission always-proceed, pinned in ~/.gemini/antigravity-cli/settings.json.

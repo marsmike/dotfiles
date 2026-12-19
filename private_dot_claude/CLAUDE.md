@@ -13,7 +13,9 @@ before acting. Read `~/.agents/skills/herdr/SKILL.md` directly if discovery is u
 Follow its live manuals and `~/.claude/nodes/parallel-agents.md`. Make worker tabs visible.
 The controller owns integration. Workers stay within their briefs.
 
-- Use Claude Code via `cco` or `ccf` for demanding reasoning, design and review. Allow long quiet runs. Use `ag` for an independent Antigravity perspective and Pi for bounded implementation and measurements.
+- Claude Code on Opus (`cco`) steers by default: it holds the plan, splits the work, starts the workers, integrates and verifies. Another agent coordinates only when Mike asks it to.
+- Delegate without being asked when a task has two or more independent parts, or when a result needs a second model's view. Do small or tightly coupled work yourself. Prefer the other Macs for workers.
+- Roles, each started with one `hc run` template: `pi-worker` (Pi, DeepSeek 1214) is the main worker, fast and good. `opus-worker` (Claude Code, Opus) takes complex work. `antigravity` (Gemini Neon) takes complex work and reviews. `astra-worker` (Codex, GPT-6.3 Astra High) gives an independent opinion and takes complex topics. Allow long quiet runs.
 - Route permitted sensitive tasks such as authorized decryption only to Pi with `(ollama) deepseek-v4.1-flash:1214-cloud`. Keep secrets, keys and sensitive payloads local. Never substitute another model.
 - Start fresh per task, verify the live model before briefing, and keep transcripts. Use short email-style Herdr messages with a subject, scope and report path. Reply once on completion or blockage. Keep logs in the report.
 
