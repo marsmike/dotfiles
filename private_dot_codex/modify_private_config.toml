@@ -85,8 +85,13 @@ update_table("mcp_servers.codex-footer", {
     "args": json.dumps(args, ensure_ascii=False),
 })
 
-# Mike, 2026-12-19: ~/Developer is trusted on every Mac.
-update_table(f'projects."{os.path.expanduser("~/Developer")}"', {"trust_level": '"trusted"'})
+# Mike, 2026-12-19: ~/Developer is trusted on every Mac. Codex looks up the repository, not its
+# parent folder, and would write a missing one into the managed profile file. So list them all.
+developer = os.path.expanduser("~/Developer")
+repos = sorted(e.path for e in os.scandir(developer) if os.path.isdir(e.path + "/.git")) \
+    if os.path.isdir(developer) else []
+for folder in [developer, *repos]:
+    update_table(f"projects.{json.dumps(folder)}", {"trust_level": '"trusted"'})
 
 if tail:
     head.append("")

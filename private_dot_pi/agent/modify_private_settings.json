@@ -14,11 +14,14 @@ settings = json.loads(text) if text.strip() else {
         "ollama/" + model,
     ],
 }
-if settings.get("defaultProvider") == "ollama" and settings.get("defaultModel") == "deepseek-v4.1-flash:cloud":
-    settings["defaultModel"] = model
+# Mike, 2026-12-19: DeepSeek 1214 is the default everywhere.
+settings["defaultProvider"] = "ollama"
+settings["defaultModel"] = model
 compaction = settings.setdefault("compaction", {})
 compaction["enabled"] = True
 overrides = compaction.setdefault("modelOverrides", {})
 # Pi triggers when contextTokens > contextWindow - reserveTokens.
 overrides.setdefault("ollama/" + model, {})["reserveTokens"] = 1_048_576 - 750_000
-print(json.dumps(settings, indent=2, ensure_ascii=False))
+# Pi and `ollama launch` save without a final newline. Keep theirs, or every launch looks like a change.
+end = "" if text.strip() and not text.endswith("\n") else "\n"
+print(json.dumps(settings, indent=2, ensure_ascii=False), end=end)

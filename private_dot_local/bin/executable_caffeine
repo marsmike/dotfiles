@@ -1,27 +1,28 @@
 #!/bin/sh
 # Switch the Caffeine app, which keeps this Mac and its display awake.
 # The app has no remote control: started with CAActivateAtLaunch it is active until it
-# exits. macOS's own list of sleep blockers is the proof.
+# exits. macOS's own list of sleep blockers is the proof. Caffeine renews its entry every
+# few seconds with a short gap, so look for a while before calling it off.
 # Another Mac: hc exec --on mbp16.home 'caffeine on'
 
 usage() { echo "usage: caffeine on|off|status" >&2; exit 2; }
-active() { pmset -g assertions | grep -q '(Caffeine).*Prevent'; }
 running() { pgrep -x Caffeine >/dev/null; }
-
-# wait_for <command> [negate]: up to 10 s
-wait_for() {
+active() {
     i=0
-    while [ "$i" -lt 40 ]; do
-        if "$1"; then [ -z "$2" ] && return 0; else [ -n "$2" ] && return 0; fi
+    while running && [ "$i" -lt 24 ]; do
+        pmset -g assertions | grep -q '(Caffeine).*Prevent' && return 0
         i=$((i + 1)); sleep 0.25
     done
     return 1
 }
-
 stop() {
     running || return 0
     pkill -x Caffeine
-    wait_for running no || { echo "caffeine: the app does not quit" >&2; exit 1; }
+    i=0
+    while running; do
+        [ "$i" -lt 40 ] || { echo "caffeine: the app does not quit" >&2; exit 1; }
+        i=$((i + 1)); sleep 0.25
+    done
 }
 
 [ $# -eq 1 ] || usage
@@ -29,11 +30,11 @@ case $1 in
 on)
     if ! active; then
         stop    # running but switched off in the menu bar: only a fresh start activates it
-        open -gj -a Caffeine --args -CAActivateAtLaunch YES || exit 1
-        wait_for active || {
-            echo "caffeine: the app started but does not keep this Mac awake" >&2
-            exit 1
-        }
+        # `hc exec` ends everything that carries its HC_SCOPE, and open passes it on.
+        env -u HC_SCOPE open -gj -a Caffeine --args -CAActivateAtLaunch YES || exit 1
+        i=0
+        until running || [ "$i" -ge 40 ]; do i=$((i + 1)); sleep 0.25; done
+        active || { echo "caffeine: the app started but does not keep this Mac awake" >&2; exit 1; }
     fi
     echo on ;;
 off) stop; echo off ;;

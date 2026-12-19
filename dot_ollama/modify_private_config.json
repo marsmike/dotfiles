@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Make DeepSeek 1214 (cloud) the model `ollama launch` offers for every agent used on this Mac.
+
+Mike, 2026-12-19: Ollama runs cloud models only, with this one as the default everywhere.
+"""
+import json
+import sys
+
+model = "deepseek-v4.1-flash:1214-cloud"
+text = sys.stdin.read()
+config = json.loads(text) if text.strip() else {}
+integrations = config.setdefault("integrations", {})
+integrations.setdefault("pi", {})["models"] = [model]
+for settings in integrations.values():
+    if settings.get("models"):
+        settings["models"] = [model]
+print(json.dumps(config, indent=2, ensure_ascii=False), end="\n" if not text or text.endswith("\n") else "")

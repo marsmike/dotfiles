@@ -66,5 +66,5 @@ success, so compare the result with the goal. Ask it to argue with the premise.
   the resend rule in `SKILL.md`.
 - **Antigravity:** reports `blocked (auth)` for a few seconds while it signs in.
 - **Pi:** fresh context in a reused tab: `hc keys <t> / n e w enter`.
-- **Ollama (Pi, OpenCode):** "Unauthorized" means that Mac needs `ollama signin`; "unavailable" means the
+- **Ollama (Pi, OpenCode):** cloud models only, never a local one (Mike, 19 Dec 2026). "Unauthorized" means that Mac needs `ollama signin`; "unavailable" means the
   model needs `ollama pull`. The sign-in is Mike's.
