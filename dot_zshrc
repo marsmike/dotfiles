@@ -280,18 +280,19 @@ fi
 
 # --- Other coding agents: one prefix per agent, see `aihelp` ----------------
 # Ollama runs cloud models only, via the signed-in local daemon (:11434, no key in the env).
-# One or two shortcuts per agent (Mike, 2026-12-19); other models: the agent's own /model
+# One shortcut per agent and model in use (Mike, 2026-12-19); other models: the agent's own /model
 # or -p / --model.
 
 # OpenCode — config: ~/.config/opencode/opencode.json (provider: ollama)
 # OpenCode 2.x dropped the TUI's -m flag (`opencode -m` now errors out); the
 # model is set per launch through OPENCODE_CONFIG_CONTENT, which merges over
-# opencode.json. Functions, not aliases, so Herdr's agent menu can launch them.
+# opencode.json. A function, not an alias, so Herdr's agent menu can launch it.
+# --standalone: otherwise every start shares one background server and runs on the
+# model of whoever started that server.
 # Herdr status comes from ~/.config/opencode/herdr-hc/tui.js (via cli.json).
-unalias oc ock 2>/dev/null
-function _oc() { local m="$1"; shift; OPENCODE_CONFIG_CONTENT="{\"model\":\"$m\"}" opencode "$@"; }
-function oc()   { _oc ollama/deepseek-v4.1-flash:1214-cloud "$@"; }  # DeepSeek V4.1 Flash 1214 — default, same as Pi
-function ock()  { _oc ollama/kimi-k3:cloud "$@"; }              # Kimi K3 — second opinion, security lens
+# Kimi K3.1 Pro is strong but expensive: security review and second opinion (Mike, 2026-12-19).
+unalias oc 2>/dev/null
+function oc() { OPENCODE_CONFIG_CONTENT='{"model":"ollama/kimi-k3.1-pro:cloud"}' opencode --standalone "$@"; }
 
 # Pi — config: ~/.pi/agent/{models,settings}.json
 # Pin the Ollama release even when Pi remembers a different model. Pass any arguments on to Pi.
@@ -374,8 +375,7 @@ for models whose id already carries [1m], so the window survives the proxy).
   headroom stats         -> token savings so far;  headroom unwrap claude -> revert
 
 OpenCode (Ollama cloud; /models to switch inside):
-  oc    deepseek-v4.1-flash:1214-cloud - default, same as Pi
-  ock   kimi-k3            - second opinion, security lens
+  oc    kimi-k3.1-pro      - security review, second opinion; expensive
 
 Pi:
   pd    deepseek-v4.1-flash:1214-cloud
@@ -396,7 +396,7 @@ EOF
 function agents() {
   local -a rows=(
     '173|claude  |cc sonnet-5.5 · cco opus-5.5 · ccf fable-5.2'
-    '109|opencode|oc deepseek 1214 · ock kimi-k3'
+    '109|opencode|oc kimi-k3.1-pro'
     '150|pi      |pd deepseek 1214'
     '250|codex   |cx astra-6.3'
     '75|agy     |ag neon-high yolo'

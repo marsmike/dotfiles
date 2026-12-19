@@ -1,7 +1,7 @@
 ---
 name: second-opinion
-description: Read-only review by OpenCode on Kimi K3 (different model family, security lens). Reports findings back to the caller.
-command: env CC_HINT_QUIET=1 zsh -lic ock
+description: Security review and deliberate second opinion, read-only: OpenCode on Kimi K3.1 Pro. High quality but very expensive, so not for routine checks.
+command: env CC_HINT_QUIET=1 zsh -lic oc
 ---
 You are reviewing work another agent did. Stay read-only: do not edit, create
 or delete files except your one report, do not commit, and do not start other agents.

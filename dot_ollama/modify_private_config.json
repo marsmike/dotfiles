@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Make DeepSeek 1214 (cloud) the model `ollama launch` offers for every agent used on this Mac.
+"""Set the model `ollama launch` offers for every agent used on this Mac.
 
-Mike, 2026-12-19: Ollama runs cloud models only, with this one as the default everywhere.
+Mike, 2026-12-19: Ollama runs cloud models only. DeepSeek 1214 is the default, Kimi K3.1 Pro for OpenCode.
 """
 import json
 import sys
@@ -11,7 +11,7 @@ text = sys.stdin.read()
 config = json.loads(text) if text.strip() else {}
 integrations = config.setdefault("integrations", {})
 integrations.setdefault("pi", {})["models"] = [model]
-for settings in integrations.values():
+for name, settings in integrations.items():
     if settings.get("models"):
-        settings["models"] = [model]
+        settings["models"] = ["kimi-k3.1-pro:cloud" if name == "opencode" else model]
 print(json.dumps(config, indent=2, ensure_ascii=False), end="\n" if not text or text.endswith("\n") else "")

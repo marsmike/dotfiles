@@ -9,7 +9,7 @@
 | Complex work from another model family | `antigravity` | Antigravity, Gemini 4 Neon High (`ag`) |
 | Try to disprove finished work | `verifier` | Antigravity, Gemini 4 Neon High |
 | Independent opinion, complex topics, disputed results | `astra-worker` | Codex, GPT-6.3 Astra High (`cx`) |
-| Extra read-only security review | `second-opinion` | OpenCode, Kimi K3 (`ock`) |
+| Security review, deliberate second opinion (read-only, expensive) | `second-opinion` | OpenCode, Kimi K3.1 Pro (`oc`) |
 | Permitted sensitive work, including authorized decryption | `pi-worker` only | Only the pinned Pi route. Keep keys, plaintext and sensitive material out of cloud prompts, tool output and reports. Process locally and report redacted evidence. |
 
 Author and reviewer are different model families: Neon or Astra checks Opus and Pi, Astra or Kimi checks
@@ -56,7 +56,9 @@ between modules. Give it one scoped task per session.
 the bar, or it stops at a minimal version. When stuck it may solve an easier problem and report
 success, so compare the result with the goal. Ask it to argue with the premise.
 
-**Kimi K3 (OpenCode).** Read-only second look with a security lens. Use it for findings, not edits.
+**Kimi K3.1 Pro (OpenCode).** High quality and very expensive (Mike, 19 Dec 2026). Take it for security
+reviews and for a second opinion that is worth the money, not for routine checks or tests, and never start
+it without a task. Give it a narrow scope and the exact files. Use it for findings, not edits.
 
 ## Launch quirks
 
