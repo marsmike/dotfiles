@@ -60,7 +60,8 @@ for an independent opinion take another model family.
 
 - One owner per file. Workers that run at the same time get disjoint files and their own worktree
   (`~/.claude/nodes/parallel-agents.md`). If two parts need the same file, run them one after the other.
-- Decide shared interfaces and open design questions yourself, before anyone starts.
+- Decide shared interfaces and open design questions yourself, before anyone starts. Change a shared rule together with its tool and its test.
+  Before sending a brief, check that its paths and branches exist and that it contradicts no other rule.
 - Give one worker the whole piece and let it use subagents, rather than cutting it up for several. Each extra
   worker costs a brief, messages, a check and a merge, and agents that share a code base get in each
   other's way (Mike, 19 Dec 2026; CooperBench, arXiv 2601.13295). Several at once whenever the parts are
@@ -116,6 +117,8 @@ shell allows. Keep one running while tasks are open. Nobody types into your chat
   the message at its next check, at the latest before it can report. An idle one is woken.
 - Change the plan? Tell the worker or close its task yourself, so it doesn't build on old instructions.
 - Never use `hc send` to a working agent. If it must stop now: `hc interrupt <worker>`, then `agent-queue send`.
+- A message that changes the work and stays unread for 10 minutes: `hc interrupt`, then `agent-queue send`. Look at every worker's memory (`ctx` in its
+  footer, `hc read`) at each check-in, and split a worker that has collected several jobs.
 - Never poll or sleep. A quiet worker is usually thinking or compacting.
 
 **Health.** `wait`, and every two minutes a background job on each Mac, look at all open tasks: dialog or error,

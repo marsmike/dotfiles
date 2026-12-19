@@ -22,8 +22,8 @@ created outside the worktree, surprises.
 
 Drop lines that don't apply. Templates already carry the general worker rules, so don't repeat them.
 
-- **Long task:** have the report updated after every step, so that a fresh worker can go on after a crash
-  or a used-up limit. Use a new report name for every attempt.
+- **Long task:** name save points: notes and scripts in the output folder from the first finding, a commit at each stage, a module file as soon as
+  it reads one input. Notes complete at 60 % memory, hand over at 80 %: a fresh worker goes on from the notes, or from the session log when there are none. Use a new report name for every attempt.
 - **Missing or empty input:** say that it is a reason to stop. Otherwise it gets filled in plausibly.
 - **Goal, not steps.** Prescribe the method only where it matters.
 - **Let them research and be creative** (Mike, 19 Dec 2026: "instruct the agents itself to research and find solutions

@@ -14,6 +14,9 @@ Check in this order and stop at the first failure:
 5. **Claims.** Spot-check cited lines and numbers. Check every "not found" directly.
 6. **The real thing.** For an interface, a script or a config, use it once for real.
 
+A new check tool counts only after it fails on known faulty versions. An author's own full scan proves little: today's readers passed theirs and
+still had errors, so every one gets a fresh checker with its own means.
+
 Checking gives no new permission. A step that writes to a device, spends money, deletes, publishes or
 reaches a person still needs Mike's yes. Use a copy or a fake and report it as not checked live.
 
