@@ -1,0 +1,287 @@
+#!/usr/bin/python3 -S
+"""Claude Code status line: one line, no network, no credentials.
+
+  Opus 5.5 high | dotfiles main | ctx 42.8k/717k 5% | in 170k out 338 hit 89% | 7d 4% ↻6d0h
+
+ctx  tokens in the context (as /context counts them) / the point where auto-compaction
+     fires, and percent of THAT point: 100% means "compacts now".
+in   all input tokens of the main conversation, cached ones included; hit is the cached
+     share of them. Subagents and side requests (titles, suggestions) are not counted.
+5h, 7d  used share of the limit and time until it resets. Claude Code sends only the
+     windows the plan has; a missing one is left out.
+
+A value Claude Code does not expose is left out, never guessed. Claude Code passes the
+payload on stdin and the terminal width in COLUMNS. Any error prints what is known so far
+or nothing. Try it: COLUMNS=80 cc-statusline < payload.json
+"""
+import json
+import os
+import re
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+CACHE = os.path.join(HOME, ".cache", "cc-statusline")
+# Claude Code compacts this far below the auto-compact window: 20k kept for the summary plus
+# 13k margin. /context shows it as "Autocompact buffer"; checked with 2.1.353.
+COMPACT_BUFFER = 33_000
+
+DIM, CYAN, BLUE, GREEN, YELLOW, RED = "90", "36", "34", "32", "33", "31"
+
+
+def paint(color, text):
+    return f"\033[{color}m{text}\033[0m"
+
+
+def level(pct):
+    return RED if pct >= 90 else YELLOW if pct >= 70 else GREEN
+
+
+def short(n):
+    for size, unit in ((1e6, "M"), (1e3, "k")):
+        # 999_950 and up would print as 1000k
+        if n >= size * 0.99995:
+            v = n / size
+            return (f"{v:.1f}".rstrip("0").rstrip(".") if v < 99.95 else f"{v:.0f}") + unit
+    return str(n)
+
+
+def clip(text, width):
+    return text if len(text) <= width else text[: width - 1] + "…"
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_atomic(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def place(p):
+    """Folder and branch, read from .git directly: no git process per redraw."""
+    cwd = p.get("workspace", {}).get("current_dir") or p.get("cwd") or ""
+    root = cwd
+    while root and not os.path.exists(os.path.join(root, ".git")):
+        parent = os.path.dirname(root)
+        root = "" if parent == root else parent
+    if not root:
+        return os.path.basename(cwd) or cwd, ""
+    git = os.path.join(root, ".git")
+    try:
+        if os.path.isfile(git):  # worktree or submodule: "gitdir: <path>"
+            with open(git, encoding="utf-8") as f:
+                git = os.path.join(root, f.read().split(":", 1)[1].strip())
+        with open(os.path.join(git, "HEAD"), encoding="utf-8") as f:
+            head = f.read().strip()
+        branch = head[16:] if head.startswith("ref: refs/heads/") else head[:7]
+    except (OSError, IndexError):
+        branch = ""
+    return os.path.basename(root), branch
+
+
+def compact_window(p):
+    """The configured auto-compact window, or None when it is off or not set."""
+    env = os.environ
+    if any(env.get(k) for k in
+           ("DISABLE_COMPACT", "DISABLE_AUTO_COMPACT", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")):
+        return None
+    project = p.get("workspace", {}).get("project_dir") or ""
+    config = env.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
+    files = [read_json(path) for path in (
+        os.path.join(project, ".claude", "settings.local.json"),
+        os.path.join(project, ".claude", "settings.json"),
+        os.path.join(config, "settings.json"),
+    )]
+    for s in files:
+        if "autoCompactEnabled" in s:
+            if s["autoCompactEnabled"] is False:
+                return None
+            break
+    m = re.fullmatch(r"(\d+)([kKmM]?)", env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", ""))
+    if m:
+        return int(m[1]) * {"": 1, "k": 1000, "m": 1_000_000}[m[2].lower()]
+    model = p.get("model", {}).get("id", "").replace("[1m]", "")
+    for s in files:
+        window = (s.get("modelSettings", {}).get(model, {}).get("autoCompactWindow")
+                  or s.get("autoCompactWindow"))
+        if isinstance(window, int):
+            return window
+    return None
+
+
+def context(p):
+    """(tokens used, compaction point or None); None before the first response."""
+    c = p.get("context_window") or {}
+    tokens_in = c.get("total_input_tokens") or 0
+    if not tokens_in:
+        return None
+    used = tokens_in + (c.get("total_output_tokens") or 0)
+    window = compact_window(p)
+    if not window:
+        return used, None
+    window = min(window, c.get("context_window_size") or window)
+    # used_percentage is Claude Code's own share of the window in force. If it disagrees, this
+    # session runs on another window (--autocompact, --settings, managed settings): show no
+    # limit rather than a wrong one.
+    official = c.get("used_percentage")
+    if official is None or abs(tokens_in * 100 / window - official) > 1 or window <= COMPACT_BUFFER:
+        return used, None
+    return used, window - COMPACT_BUFFER
+
+
+def session_tokens(p):
+    """(input, output, cache-read) of the main conversation, summed from the transcript.
+
+    Only the part added since the last redraw is read; sums and position are cached.
+    """
+    path, sid = p.get("transcript_path"), p.get("session_id")
+    if not path or not sid or not os.path.isfile(path):
+        return None
+    state_file = os.path.join(CACHE, re.sub(r"[^\w-]", "_", sid) + ".json")
+    st = read_json(state_file)
+    if st.get("path") != path or st.get("pos", 0) > os.path.getsize(path):
+        st = {"path": path, "pos": 0, "sum": [0, 0, 0], "id": None, "last": [0, 0, 0]}
+    with open(path, "rb") as f:
+        f.seek(st["pos"])
+        new = f.read()
+    new = new[: new.rfind(b"\n") + 1]  # the last line may still be being written
+    if new:
+        for line in new.splitlines():
+            if b'"usage"' not in line:
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            msg = entry.get("message")
+            if entry.get("type") != "assistant" or entry.get("isSidechain") or not isinstance(msg, dict):
+                continue
+            u = msg.get("usage") or {}
+            read = u.get("cache_read_input_tokens") or 0
+            now = [(u.get("input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0) + read,
+                   u.get("output_tokens") or 0, read]
+            # One response is logged once per content block, each time with the whole usage.
+            before = st["last"] if msg.get("id") == st["id"] else [0, 0, 0]
+            st["sum"] = [s + n - b for s, n, b in zip(st["sum"], now, before)]
+            st["id"], st["last"] = msg.get("id"), now
+        st["pos"] += len(new)
+        write_atomic(state_file, json.dumps(st))
+    return st["sum"] if st["sum"][0] else None
+
+
+def limits(p):
+    """[(label, percent, time to reset)] for the windows Claude Code reports."""
+    out = []
+    for key, label in (("five_hour", "5h"), ("seven_day", "7d")):
+        w = (p.get("rate_limits") or {}).get(key) or {}
+        if w.get("used_percentage") is None:
+            continue
+        left = ""
+        if w.get("resets_at"):
+            m = max(0, int(w["resets_at"] - time.time())) // 60
+            left = (f"{m // 1440}d{m % 1440 // 60}h" if m >= 1440
+                    else f"{m // 60}h{m % 60:02d}m" if m >= 60 else f"{m}m")
+        out.append((label, round(w["used_percentage"]), left))
+    return out
+
+
+def housekeeping(payload):
+    """Every 60 s, detached: hand the official limits to claude-monitor (the `ccm` view reads
+    them) and drop the state of sessions untouched for a week."""
+    stamp = os.path.join(CACHE, "housekeeping")
+    try:
+        if time.time() - os.path.getmtime(stamp) < 60:
+            return
+    except OSError:
+        pass
+    write_atomic(stamp, "")
+    for name in os.listdir(CACHE):
+        path = os.path.join(CACHE, name)
+        if time.time() - os.path.getmtime(path) > 7 * 86400:
+            os.remove(path)
+    import shutil
+    import subprocess
+    monitor = shutil.which("claude-monitor") or os.path.join(HOME, ".local", "bin", "claude-monitor")
+    if os.access(monitor, os.X_OK):
+        null = subprocess.DEVNULL
+        child = subprocess.Popen([monitor, "--statusline"], stdin=subprocess.PIPE,
+                                 stdout=null, stderr=null, start_new_session=True)
+        child.stdin.write(payload)
+        child.stdin.close()
+
+
+def quiet(fn, *args):
+    try:
+        return fn(*args)
+    except Exception:
+        return None
+
+
+def render(width, name, effort, where, ctx, tok, lim):
+    """The widest version that fits: names are clipped first, then details drop out."""
+    folder, branch = where or ("", "")
+
+    def line(names=99, total=True, reset=True, hit=True, show_branch=True, show_model=True):
+        segs = []
+        if show_model:
+            segs.append([(CYAN, name), (DIM, effort)])
+        segs.append([(BLUE, clip(folder, names)), (DIM, clip(branch, names) if show_branch else "")])
+        if ctx:
+            used, limit = ctx
+            if limit:
+                pct = used * 100 // limit
+                segs.append([(DIM, "ctx"), ("0", f"{short(used)}/{short(limit)}"), (level(pct), f"{pct}%")])
+            else:
+                segs.append([(DIM, "ctx"), ("0", short(used))])
+        if tok:
+            t_in, t_out, read = tok
+            seg = [(DIM, "in"), ("0", short(t_in)), (DIM, "out"), ("0", short(t_out))] if total else []
+            if hit:
+                seg += [(DIM, "hit"), ("0", f"{read * 100 // t_in}%")]
+            segs.append(seg)
+        for label, pct, left in lim or ():
+            segs.append([(DIM, label), (level(pct), f"{pct}%"), (DIM, f"↻{left}" if reset and left else "")])
+        segs = [[(c, t) for c, t in seg if t] for seg in segs]
+        segs = [seg for seg in segs if seg]
+        size = sum(len(t) + 1 for seg in segs for _, t in seg) - 1 + 2 * (len(segs) - 1)
+        return size, paint(DIM, " | ").join(" ".join(paint(c, t) for c, t in seg) for seg in segs)
+
+    steps = [{}, {"names": 24}, {"names": 18}, {"names": 14}]
+    for drop in ("total", "reset", "hit", "show_branch", "show_model"):
+        steps.append({**steps[-1], drop: False})
+    # Without the totals there may be room for longer names again.
+    steps[4:4] = [{"names": n, "total": False} for n in (24, 18)]
+    for step in steps:
+        size, text = line(**step)
+        if size <= width:
+            break
+    return text
+
+
+def main():
+    payload = sys.stdin.buffer.read()
+    p = json.loads(payload)
+    try:
+        # Claude Code keeps four columns for its own padding.
+        width = int(os.environ["COLUMNS"]) - 4
+    except (KeyError, ValueError):
+        width = 116
+    print(render(width, p.get("model", {}).get("display_name") or "",
+                 (p.get("effort") or {}).get("level") or "",
+                 quiet(place, p), quiet(context, p), quiet(session_tokens, p), quiet(limits, p)),
+          flush=True)
+    quiet(housekeeping, payload)
+
+
+if __name__ == "__main__":
+    quiet(main)

@@ -20,17 +20,15 @@
 # falls back to default, because a typo must never grant more than was asked for.
 # The dialog skip only applies to bypassPermissions. The cc* aliases read the same file.
 #
-# Status line: ccstatusline (https://github.com/sirmalloc/ccstatusline).
-# Layout lives in ~/.config/ccstatusline/settings.json, also managed by chezmoi.
+# Status line: ~/.local/bin/cc-statusline (Mike, 2026-12-19), one line that fits the terminal.
+# It replaced ccstatusline, which has no figure for the point where auto-compaction fires and
+# took about 340 ms per redraw, over Claude Code's 300 ms debounce.
 # An absolute command path is required: the status line runs in a spawned shell
 # that does not reliably inherit PATH.
-
-CCSTATUSLINE="$(command -v ccstatusline 2>/dev/null)"
-[ -n "$CCSTATUSLINE" ] || CCSTATUSLINE="$HOME/.bun/bin/ccstatusline"
-
-# refreshInterval keeps the 5h reset countdown ticking while the session is
+#
+# refreshInterval keeps the reset countdown ticking while the session is
 # idle waiting on background subagents; event-driven updates alone go quiet.
-STATUSLINE="$(jq -n --arg cmd "$CCSTATUSLINE" '{
+STATUSLINE="$(jq -n --arg cmd "'$HOME/.local/bin/cc-statusline'" '{
   type: "command",
   command: $cmd,
   refreshInterval: 15
