@@ -24,7 +24,9 @@ runs on Macs only. Work that needs this machine's devices or uncommitted files s
 Never start a worker, agent or other program on `gw` (Mike, 19 Dec 2026), `agent-queue` refuses it. Single network
 checks with `hc exec --on gw` are fine. Ask Mike before changing anything there.
 As many workers as there are independent partitions, spread over the three hosts that don't steer. Each host runs up to six agents
-without problems (Mike, 19 Dec 2026), so `agent-queue` stops at 18 open tasks. One plugin worker per Mac, and one writer per worktree.
+without problems (Mike, 19 Dec 2026), so `agent-queue` stops at 18 open tasks. Look at the load, not only at the count: when a host's
+load is above its number of cores, go down to four workers there (Mike, 19 Dec 2026). Every brief with a long scan names a limit for
+processes (a quarter of the cores, `nice -n 10`): twelve shards of one worker once blocked a whole Mac. One plugin worker per Mac, and one writer per worktree.
 
 **Long runs:** `caffeine on` keeps a Mac awake, `caffeine off` ends it, `caffeine status` tells. `f3a.home` never sleeps,
 leave it on there. For another Mac:
