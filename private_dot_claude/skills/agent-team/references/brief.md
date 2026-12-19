@@ -31,6 +31,8 @@ Drop lines that don't apply. Templates already carry the general worker rules, s
   it reads one input. Notes complete at 60 % memory, hand over at 80 %: a fresh worker goes on from the notes, or from the session log when there are none. Use a new report name for every attempt.
 - **Missing or empty input:** say that it is a reason to stop. Otherwise it gets filled in plausibly.
 - **Goal, not steps.** Prescribe the method only where it matters.
+- **No searches over whole disks** (20 Dec 2026: five workers lost 20 to 80 minutes each, most in one night). Name the list or index that holds the
+  places. A worker that shows 'Working' for long may be waiting for a hung command: look at the age of its processes, `hc interrupt`, then `send`.
 - **Let them research and be creative** (Mike, 19 Dec 2026: "instruct the agents itself to research and find solutions
   creatively"). The worker templates say so, Pi has `web_search` and `web_fetch` too. Name the open problem and the leads you know, not the
   solution. Don't end a brief with "stop after two attempts".
