@@ -3,14 +3,10 @@
 A worker sees only the brief and the files. It will faithfully build on a wrong premise, so check every
 path, name and claim in the code before you write it down. If the base may be stale, fetch first.
 
-Up to about ten lines go straight into `hc run`. Anything longer goes into a file, and the message is one
-line: `Read <absolute path> and do what it says.` For another Mac:
-`hc file write --on <machine> <new path> < <local file>`. It replaces an existing file, so use a fresh
-name per task. Send nothing secret in either.
+Write it to a file and hand that to `agent-queue start`. The worker fetches it itself, from any Mac, and the
+commands for checking, asking and reporting are added by the tool. Put nothing secret in it.
 
 ```text
-Subject: <topic> | <task>
-
 Goal: <the observable result, one or two sentences>
 Context: <verified facts, decisions already made, what was ruled out; Mike's words quoted>
 Read first: <paths>
@@ -21,14 +17,10 @@ Stop and report BLOCKED if: <premise wrong, scope has to grow, two failed attemp
 Commit: <on branch X | leave uncommitted>. Don't push, publish or message anyone else.
 Report: <path>. First line DONE or BLOCKED. Then changes, checks with exit status, not checked,
 created outside the worktree, surprises.
-Reply once, with: hc send <machine>/<t> "<subject> | <result in one line> | <report path>"
 ```
 
 Drop lines that don't apply. Templates already carry the general worker rules, so don't repeat them.
 
-- **Write out the reply command.** A brief started with `hc run` has no `reach` field, so without it the
-  worker finishes silently in its tab. From another Mac your address needs this Mac's machine name: check
-  it there with `hc exec --on <machine> 'hc get <machine>/<t>'`.
 - **Long task:** have the report updated after every step, so that a fresh worker can go on after a crash
   or a used-up limit. Use a new report name for every attempt.
 - **Missing or empty input:** say that it is a reason to stop. Otherwise it gets filled in plausibly.

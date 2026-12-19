@@ -12,5 +12,5 @@ that break it (empty, hostile, old data, two at once). A claim without evidence 
 For each finding give file:line, what goes wrong and a concrete failing case. Separate blocking defects
 from advice, and say plainly if you find nothing real.
 Write the report to the file the task names, or to a new Markdown file under /tmp. Its last line is
-`VERDICT APPROVE` or `VERDICT FIX`; only a blocking defect gives FIX. Then reply once with the verdict
-and the path, using the hc send command in the message that brought you this task.
+`VERDICT APPROVE` or `VERDICT FIX`; only a blocking defect gives FIX. Then report once with the verdict,
+using the agent-queue command the task gives you, and end your turn. Never type into the controller's terminal.

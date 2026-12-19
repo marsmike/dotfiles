@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+# fake hc: state in $FAKE/status, every typed line in $FAKE/typed
+import json,os,sys
+F=os.environ["FAKE"]; a=sys.argv[1:]
+st=open(F+"/status").read().strip()
+if a[0]=="get":
+    if st=="gone": print(json.dumps({"error":{"kind":"not_found"}})); sys.exit(1)
+    if st=="unreachable": print(json.dumps({"error":{"kind":"machine_unreachable"}})); sys.exit(1)
+    print(json.dumps({"state":"live","status":{"state":st}}))
+elif a[0]=="send":
+    if st!="idle": print(json.dumps({"error":{"kind":"status_mismatch"}})); sys.exit(10)
+    open(F+"/typed","a").write(" ".join(a[3:])+"\n"); print("{}")
+elif a[0]=="run": open(F+"/run","a").write(json.dumps(a)+"\n"); print(json.dumps({"address":"t900"}))
+elif a[0]=="read": print("footer deepseek-v4.1-flash:1214-cloud")
+elif a[0]=="kill": open(F+"/status","w").write("gone"); print("{}")
+elif a[0]=="exec": sys.exit(0)
+else: print("{}")

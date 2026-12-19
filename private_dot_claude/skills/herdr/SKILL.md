@@ -20,9 +20,9 @@ The Homebrew `herdr` multiplexer is a different server. Don't use it.
   Never solve an easier problem instead, and never weaken a test or a check to pass it.
 - Put evidence in the report file: what changed, each check with its command and exit status, what you
   did **not** check, and anything you created outside the worktree.
-- Reply once, when done or blocked, to the return address in the brief or its `reach` field. Check with
-  `hc get <address>` that a live agent is there. If it is missing or stale, finish in your own tab.
-  `$HC_TERMINAL_ID` is you: never reply to yourself or guess an address.
+- Talk to your controller only with `agent-queue check|ask|report`, as the brief shows. Never type into its
+  terminal: a line that arrives in the middle of its work can derail it. If the brief gives no such
+  command, finish with the result and report path in your own tab.
 
 ## If you are coordinating
 
@@ -60,47 +60,54 @@ Before a long task or the first worker on another Mac: `ready-check mbp16 mbair 
 tokens; without names it checks this Mac). `--fix` repairs what is safe. Don't start on a Mac that is NOT READY.
 
 ```sh
-hc run --bg --name "$name" --label herdr.space="$space" --cwd "$worktree" pi-worker "$brief"
-hc run --bg --on mbp16.home --name "$name" --label herdr.space="$remote_space" --cwd "$remote_worktree" opus-worker "$brief"
+agent-queue start pi-worker --on mbp16.home --cwd "$worktree" --space "$space" --subject "<topic> | <task>" brief.md
 ```
 
+It stores the task, starts the worker, waits until the worker has really read the brief and checks the
+model on its screen. Leave out `--on` for this Mac. Don't start workers with a bare `hc run`: nothing would track them.
+
+- NOT PICKED UP: a dialog is in the way. Clear it and follow the line it prints. Sending blindly does the work twice.
 - `$space` comes from `herdr-app ls`. For another Mac pass space and tab IDs without the `machine/`
-  prefix. Template, path and space are the ones on the Mac where the worker runs. Afterwards use the
-  full address the launch returned.
+  prefix. Template, path and space are the ones on the Mac where the worker runs.
 - **Panes:** start the first worker as above, take its tab `id` from `herdr-app ls`, and add
-  `--label herdr.tab=<id>` to the others. They join as split panes and the focus stays where it is.
+  `--tab <id>` to the others. They join as split panes and the focus stays where it is.
   To show a *hidden* worker beside the focused pane: `herdr-app do terminal.keep --terminal <t> --place
   right`. It takes the focus, so only on request. `terminal.park` hides it again.
 - Always pass `--cwd` with a project folder: agents ask for trust in the home folder every time.
-- Check `first_message` in the reply. `sent: false`: read the screen, clear the dialog, send the brief.
-  Sent but no turn started: it may still be queued. Read the screen, and send again only when the
-  brief is neither in the input line nor in the conversation. A second copy means the work is done twice.
 - `~/Developer` is trusted for every agent on every Mac (Mike, 19 Dec 2026), set through chezmoi. If an
   agent still asks there, run `chezmoi apply` on that Mac and start it again. For any other folder a
   trust question is Mike's, and so is every sign-in. Never grant it: work under `~/Developer`, decline
   for this session where the agent offers that (Pi does), or ask. Read which option is highlighted
   before pressing enter. Update notes, recaps and warnings you may close with `esc`, but only while no
   turn is running: `esc` cancels it.
-- Check the model in the worker's footer. A tab or template name proves nothing. For sensitive work
-  check it *before* the task: start the template with "Wait for my next message.", then send the brief.
+- A model WARNING: check the footer with `hc read`. A tab or template name proves nothing. For sensitive
+  work put only "Wait, change nothing, ask for the task" in the brief, check the model, then `agent-queue send` the task.
 
-### 5. Wait
+### 5. Wait and talk
 
-Workers on this Mac: `hc wait --children all` (or `any`). Workers on another Mac: `hc wait <address>`,
-one after the other. `--children` doesn't see them and `all` returns at once as if everyone were done
-(hc 0.1.23). One wait per tool call, then end the call so messages can arrive.
-Never poll or sleep. A timeout is a check-in and a quiet worker is usually thinking or compacting.
-For long work wait with `--timeout 1200`. If the screen (`hc read`) is then the same as at the last
-check-in, the worker is stalled: `hc interrupt` it and ask where it stands, or start a fresh one with the report path.
-`blocked` can be momentary: read the screen before acting. Don't ping a worker that is working.
+`agent-queue wait` covers workers on every Mac. It returns when one reports, asks, stops without a report, hits a
+dialog or disappears, and after 20 minutes as a check-in. In Claude Code run it with `run_in_background`: you
+can go on working and get its result between two steps. Elsewhere run it in the foreground with a `--timeout` your
+shell allows. Keep one running while tasks are open. Nobody types into your chat, so without it you learn nothing.
+
+- `agent-queue send <id> "..."` answers a question or corrects the course. A busy worker isn't interrupted: it reads
+  the message at its next check, at the latest before it can report. An idle one is woken.
+- Change the plan? Tell the worker or close its task yourself, so it doesn't build on old instructions.
+- Never use `hc send` to a working agent. If it must stop now: `hc interrupt <worker>`, then `agent-queue send`.
+- Never poll or sleep. A quiet worker is usually thinking or compacting. If its screen (`hc read`) is the same at two
+  check-ins, it is stalled: interrupt it and ask where it stands, or close the task and start a fresh worker with the report.
 
 ### 6. Verify, integrate, despawn
 
 Read [references/verify.md](references/verify.md) before accepting a result. A report is a claim.
-Close each worker once its result is checked: `hc kill <t>`, then `hc rm <t>`. After a long pause its
-cache is gone and the next message pays for the whole context, so start a fresh one with the report path.
-Before you finish, `hc ls --table` shows none of your workers. Never close one you didn't start, and
+Reported is not accepted. After your check: `agent-queue close <id> accepted`, or `rejected|cancelled|handed-off --note
+"<why>"`. It despawns the worker. Rework goes to the same worker with `send` while its cache is warm, after a
+long pause to a fresh one with the report.
+Before you finish, `agent-queue list` shows none of your tasks. Never close a worker you didn't start, and
 never restart the core or the app.
+
+**After a crash or a new session:** workers go on without you. `agent-queue list` shows what is open, `show <id>` the
+brief, reports and messages, `take <id>` makes it yours. Take only tasks whose controller is gone.
 
 ## Mike's terminal
 

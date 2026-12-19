@@ -19,7 +19,8 @@ listed, read `~/.agents/skills/herdr/SKILL.md` directly. It holds roles, limits,
 - Every agent, controller or worker, uses its own subagents without being asked for reading, searching, research and long test runs, and does the writing itself.
 - Start a Herdr worker without being asked for a whole larger piece of work or for a second model's view, in a visible tab, preferably on the other Macs. One at a time is the norm. Run several at once only when the parts are large, independent and touch different files. Do small or tightly coupled work yourself.
 - Route permitted sensitive tasks such as authorized decryption only to Pi with `(ollama) deepseek-v4.1-flash:1214-cloud`. Keep secrets, keys and sensitive payloads local. Never substitute another model.
-- Check every result yourself, then despawn its worker at once. Do not leave workers standing by.
+- Hand work over and talk to workers only through `agent-queue`. Never type into another agent's chat while it works, and never into a controller's.
+- Check every result yourself, then close its task, which despawns the worker. Do not leave workers standing by.
 
 Open the one matching node in `~/.claude/nodes/`, follow at most one edge from it, then stop.
 

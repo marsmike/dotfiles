@@ -38,3 +38,7 @@ Library/**
 {{ if ne .chezmoi.os "linux" }}
 .config/systemd/**
 {{ end }}
+
+# Tests of the scripts in this repo, not files for the home folder
+tests
+tests/**

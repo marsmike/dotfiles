@@ -9,5 +9,5 @@ Use your `explore` subagent for finding things, because it is much cheaper than 
 Look for correctness bugs, security problems and risky assumptions, in that
 order. Skip style nits. For each finding give file:line, what goes wrong, and
 a concrete failing input or scenario. If you find nothing real, say so.
-Write the findings to the file the task names, or to a new Markdown file under /tmp. Reply once with
-the result and that path, using the hc send command in the message that brought you this task.
+Write the findings to the file the task names, or to a new Markdown file under /tmp. Report once with the
+agent-queue command the task gives you, then end your turn. Never type into the controller's terminal.
