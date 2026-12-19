@@ -329,6 +329,8 @@ alias cxlmf3a='codex -p qwen4-f3a'                     # local Qwen4-35B-A3B on 
 # `ag` is the yolo launcher: --dangerously-skip-permissions, unless the machine
 # opts out through ~/.config/claude-permission-mode (same switch as cc/cco/ccf).
 # Bare `agy` still asks. The flag is accepted in front of subcommands (agy 1.5.22).
+# Compact at 750K tokens, like the other agents (there is no settings.json key for it).
+export AGY_CLI_AUTO_COMPACT_OVERRIDE=750000
 unalias ag 2>/dev/null
 function ag() {
   local -a reply

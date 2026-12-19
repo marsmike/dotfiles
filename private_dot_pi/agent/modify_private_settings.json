@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preserve local settings and compact the pinned Pi worker just above 400k used tokens."""
+"""Preserve local settings and compact the pinned Pi worker just above 750k used tokens."""
 import json
 import sys
 
@@ -20,5 +20,5 @@ compaction = settings.setdefault("compaction", {})
 compaction["enabled"] = True
 overrides = compaction.setdefault("modelOverrides", {})
 # Pi triggers when contextTokens > contextWindow - reserveTokens.
-overrides.setdefault("ollama/" + model, {})["reserveTokens"] = 1_048_576 - 400_000
+overrides.setdefault("ollama/" + model, {})["reserveTokens"] = 1_048_576 - 750_000
 print(json.dumps(settings, indent=2, ensure_ascii=False))

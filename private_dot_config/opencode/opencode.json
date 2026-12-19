@@ -101,6 +101,7 @@
   "autoupdate": false,
   "share": "disabled",
   "compaction": {
+    "buffer": "28.5%",
     "auto": true,
     "prune": true
   }

@@ -89,9 +89,11 @@ IDLE_COMPACT_MIN_TOKENS='100000'
 # context: on the Mac's transcripts (8 Nov-3 Dec 2026) more than half the cache-read cost came
 # from turns above 400K tokens.
 # 2026-12-14: per-model windows saved by /autocompact (modelSettings.<model>.autoCompactWindow) and
-# CLAUDE_AUTOCOMPACT_PCT_OVERRIDE are removed, so 400K holds on every model and machine (the
+# CLAUDE_AUTOCOMPACT_PCT_OVERRIDE are removed, so one value holds on every model and machine (the
 # MBP16 had 500K for Opus and an 80% override). autoCompactEnabled is pinned on.
-AUTO_COMPACT_WINDOW=400000
+# 2026-12-19: raised from 400K to 750K (Mike), the same point in every agent: Codex, Pi, OpenCode
+# and Antigravity (AGY_CLI_AUTO_COMPACT_OVERRIDE in ~/.zshrc).
+AUTO_COMPACT_WINDOW=750000
 
 # rtk (Mike, 2026-12-04): uninstalled. Its hooks are per-machine, so the filter below drops any
 # `rtk hook …` or `rtk-rewrite.sh` entry a Mac still carries; removing the binary (brew or
