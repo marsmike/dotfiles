@@ -5,7 +5,7 @@
 # passed through untouched.
 #
 # Profiles live next to it as ~/.codex/<name>.config.toml (codex -p <name>),
-# managed by chezmoi as plain files. Aliases: cx, cxa, cxf, cxl in ~/.zshrc.
+# managed by chezmoi as plain files. Alias: cx in ~/.zshrc.
 import json
 import os
 import re

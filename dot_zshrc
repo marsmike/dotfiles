@@ -237,7 +237,7 @@ function _cc() {
 
   # -hr routes through `headroom wrap claude` instead of bare `claude`. Only
   # pass headroom's --1m when the model id itself already carries [1m] —
-  # forcing it onto a non-1m model (e.g. cch's haiku) would mint an invalid
+  # forcing it onto a non-1m model (e.g. haiku) would mint an invalid
   # model id. See ~/.headroom docs / issue #1158 on why --1m is needed at all:
   # a custom ANTHROPIC_BASE_URL otherwise silently drops the suffix and caps
   # the session at 200k.
@@ -264,10 +264,9 @@ function _cc() {
 
 # Functions, not aliases: Herdr's agent menu (~/.config/herdr-app/programs.json)
 # launches these by name and does not expand aliases.
-unalias cc cco cch ccf 2>/dev/null
+unalias cc cco ccf 2>/dev/null
 function cc()  { _cc "claude-sonnet-5-5[1m]" "$@"; }   # Sonnet 5.5, 1M context — everyday driver
 function cco() { _cc "claude-opus-5-5[1m]" "$@"; }     # Opus 5.5, 1M context — heavier reasoning
-function cch() { _cc "claude-haiku-5-5" "$@"; }        # Haiku 5.5 — fastest / cheapest
 function ccf() { _cc "claude-fable-5-2[1m]" "$@"; }    # Fable 5.2 — thinking always on, most capable
 
 # Claude Code OAuth token created by `claude setup-token`, stored in Keychain.
@@ -279,52 +278,29 @@ if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
   unset _claude_code_oauth_token
 fi
 
-# Claude Code routed through local LM Studio (Anthropic-compatible /v1/messages @ :1234)
-# Model: qwen3.8-27b-splash (splash engine), JIT-loaded on first request.
-# Env:   ~/.lmstudio.env (chezmoi: dot_lmstudio.env, no secret)
-function cclm() {
-  (source ~/.lmstudio.env && _claude_perm_flags && claude "${reply[@]}" "$@")
-}
-
-# Claude Code routed through the F3A homelab box (Qwen4-35B-A3B Q4_K_XL + MTP, ~33 t/s)
-# Gateway: llama.cpp native Anthropic /v1/messages via llama-swap @ f3a.home:8080 (~/.cclm-f3a.env)
-# Another F3A model: CCLM_F3A_MODEL=ornith-q6-mtp cclmf3a
-function cclmf3a() {
-  (source ~/.cclm-f3a.env && _claude_perm_flags && claude "${reply[@]}" "$@")
-}
-
 # --- Other coding agents: one prefix per agent, see `aihelp` ----------------
-# Backends: Ollama cloud models via the signed-in local daemon (:11434, `:cloud`
-# tags, no key in the env) and LM Studio (:1234). Same model ids OpenRig's
-# rig.yaml launches (~/Developer/openrig).
+# Ollama runs cloud models only, via the signed-in local daemon (:11434, no key in the env).
+# One or two shortcuts per agent (Mike, 2026-12-19); other models: the agent's own /model
+# or -p / --model.
 
-# OpenCode — config: ~/.config/opencode/opencode.json (providers: ollama, lmstudio)
+# OpenCode — config: ~/.config/opencode/opencode.json (provider: ollama)
 # OpenCode 2.x dropped the TUI's -m flag (`opencode -m` now errors out); the
 # model is set per launch through OPENCODE_CONFIG_CONTENT, which merges over
 # opencode.json. Functions, not aliases, so Herdr's agent menu can launch them.
 # Herdr status comes from ~/.config/opencode/herdr-hc/tui.js (via cli.json).
-unalias oc ock ocf ocd oclm 2>/dev/null
+unalias oc ock 2>/dev/null
 function _oc() { local m="$1"; shift; OPENCODE_CONFIG_CONTENT="{\"model\":\"$m\"}" opencode "$@"; }
 function oc()   { _oc ollama/deepseek-v4.1-flash:1214-cloud "$@"; }  # DeepSeek V4.1 Flash 1214 — default, same as Pi
-function ocg()  { _oc ollama/glm-5.3:cloud "$@"; }              # GLM 5.3 — design/general
 function ock()  { _oc ollama/kimi-k3:cloud "$@"; }              # Kimi K3 — second opinion, security lens
-function ocf()  { _oc ollama/glm-5.3-flash:cloud "$@"; }        # GLM 5.3 Flash — fast/cheap
-function ocd()  { oc "$@"; }                                    # DeepSeek, same as oc
-function oclm() { _oc lmstudio/qwen3.8-27b-splash "$@"; }       # fully local
 
 # Pi — config: ~/.pi/agent/{models,settings}.json
 # Pin the Ollama release even when Pi remembers a different model. Pass any arguments on to Pi.
 unalias pd 2>/dev/null
 function pd() { ollama launch pi --model deepseek-v4.1-flash:1214-cloud -- "$@"; }
-alias p='pi'                                           # Pi configured default
 
 # --no-daemon: otherwise Codex runs its commands in a shared server outside its Herdr terminal.
 # Codex — ChatGPT login; yolo by default (approval_policy never, no sandbox); profiles are ~/.codex/<name>.config.toml
-alias cx='codex --no-daemon'                           # gpt-6.3-astra high — default
-alias cxa='codex --no-daemon -p astra'                             # gpt-6.3-astra high, plan xhigh — hard problems
-alias cxf='codex --no-daemon -p sol-fast'                          # gpt-6-sol, priority tier
-alias cxl='codex --no-daemon -p luna'                              # gpt-6-luna low — cheap/quick
-alias cxlmf3a='codex --no-daemon -p qwen4-f3a'                     # local Qwen4-35B-A3B on the F3A (no OpenAI account)
+alias cx='codex --no-daemon -p astra'                  # gpt-6.3-astra high, plan xhigh
 
 # Antigravity — Google account login (browser on first run). Default model Gemini 4 Neon (High)
 # and Tool Permission always-proceed, pinned in ~/.gemini/antigravity-cli/settings.json.
@@ -382,13 +358,8 @@ function aihelp() {
 Claude Code (model versions pinned explicitly — bump them at each release):
   cc    sonnet-5.5 1M (skip perms)         - default everyday driver
   cco   opus-5.5   1M (skip perms)         - heavier reasoning
-  cch   haiku-5.5     (skip perms)         - fastest / cheapest
-  ccf   fable-5.2  1M (skip perms)         - most capable; thinking always on
-  cclm  qwen3.8-27b-splash                 - local LM Studio @ localhost:1234
-  cclmf3a qwen4-35b-a3b + MTP (~33 t/s)   - F3A homelab llama-swap @ f3a.home:8080
-          CCLM_F3A_MODEL=ornith-q6-mtp cclmf3a  - same, on Ornith-35B
 
-cc/cco/cch/ccf start at medium effort; `cco --effort high` raises it for one session.
+cc/cco/ccf start at medium effort; `cco --effort high` raises it for one session.
 
 All of the above run in the current checkout by default; -wt for isolation:
   <cmd>                  -> current checkout, on the branch that is out
@@ -396,29 +367,22 @@ All of the above run in the current checkout by default; -wt for isolation:
   <cmd> -wt <name>       -> worktree named <name>
   git worktree list      -> see what has accumulated;  git worktree prune
 
-cc/cco/cch/ccf also take -hr: launch through the local
+cc/cco/ccf also take -hr: launch through the local
 headroom compression proxy instead of bare claude (adds --1m automatically
 for models whose id already carries [1m], so the window survives the proxy).
   cco -hr                -> opus-5.5, 1M, through headroom
   headroom stats         -> token savings so far;  headroom unwrap claude -> revert
 
-OpenCode (Ollama cloud via the local daemon; /models to switch inside):
-  oc    deepseek-v4.1-flash:1214-cloud - default, same as Pi (also ocd)
-  ocg   glm-5.3            - design/general
+OpenCode (Ollama cloud; /models to switch inside):
+  oc    deepseek-v4.1-flash:1214-cloud - default, same as Pi
   ock   kimi-k3            - second opinion, security lens
-  ocf   glm-5.3-flash      - fast/cheap
-  oclm  qwen3.8-27b-splash - fully local (LM Studio)
 
 Pi:
-  p     Pi configured default
-  pd    deepseek-v4.1-flash:1214-cloud - pinned Ollama cloud
+  pd    deepseek-v4.1-flash:1214-cloud
 
-Codex (ChatGPT login, yolo; any profile: codex -p <name>):
-  cx    gpt-6.3-astra high - default
-  cxa   gpt-6.3-astra high - hard problems, plan xhigh  (also: astra-max, astra-medium, astra-fast, sol-high)
-  cxf   gpt-6-sol fast     - priority tier
-  cxl   gpt-6-luna low     - cheap/quick
-  cxlmf3a qwen4-35b-a3b    - local, F3A homelab llama-swap @ f3a.home:8080
+Codex (ChatGPT login, yolo):
+  cx    gpt-6.3-astra high, plan xhigh
+        other profiles: codex -p astra-max | astra-medium | astra-fast | sol-high | sol-fast | luna
 
 Antigravity:
   ag    gemini-4-neon high - Google account, yolo (agy defaults to the same model and always-proceed)
@@ -426,16 +390,15 @@ Antigravity:
 agents / ai            -> the short card shown at shell start
 EOF
 }
-alias cchelp='aihelp'
 
 # Compact agent card: one row per agent, alias then model. Shown as the shell
 # greeting and on demand via `agents` / `ai`; `aihelp` has the full reference.
 function agents() {
   local -a rows=(
-    '173|claude  |cc sonnet-5.5 · cco opus-5.5 · ccf fable-5.2 · cch haiku · cclm local'
-    '109|opencode|oc deepseek 1214 · ocg glm-5.3 · ock kimi-k3 · ocf glm-5.3-flash · oclm local'
-    '150|pi      |p default · pd deepseek 1214'
-    '250|codex   |cx astra-6.3 · cxa astra · cxf sol-fast · cxl luna · cxlmf3a local'
+    '173|claude  |cc sonnet-5.5 · cco opus-5.5 · ccf fable-5.2'
+    '109|opencode|oc deepseek 1214 · ock kimi-k3'
+    '150|pi      |pd deepseek 1214'
+    '250|codex   |cx astra-6.3'
     '75|agy     |ag neon-high yolo'
   )
   local row color name items item

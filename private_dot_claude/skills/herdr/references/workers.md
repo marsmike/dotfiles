@@ -8,7 +8,7 @@
 | Complex implementation, design, debugging | `opus-worker` | Claude Code, Opus 5.5 (`cco`) |
 | Complex work from another model family | `antigravity` | Antigravity, Gemini 4 Neon High (`ag`) |
 | Try to disprove finished work | `verifier` | Antigravity, Gemini 4 Neon High |
-| Independent opinion, complex topics, disputed results | `astra-worker` | Codex, GPT-6.3 Astra High (`cxa`) |
+| Independent opinion, complex topics, disputed results | `astra-worker` | Codex, GPT-6.3 Astra High (`cx`) |
 | Extra read-only security review | `second-opinion` | OpenCode, Kimi K3 (`ock`) |
 | Permitted sensitive work, including authorized decryption | `pi-worker` only | Only the pinned Pi route. Keep keys, plaintext and sensitive material out of cloud prompts, tool output and reports. Process locally and report redacted evidence. |
 

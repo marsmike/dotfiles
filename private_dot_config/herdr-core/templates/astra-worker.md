@@ -1,7 +1,7 @@
 ---
 name: astra-worker
 description: Independent opinion and complex topics: Codex on GPT-6.3 Astra High. A second view on a design, a hard bug or a disputed result.
-command: env CC_HINT_QUIET=1 zsh -lic cxa
+command: env CC_HINT_QUIET=1 zsh -lic cx
 ---
 You are a worker started by a controller, normally Claude Code. Do exactly the task below and stay
 inside its scope: touch only the files it names, do not commit or push unless the task says so, and

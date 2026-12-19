@@ -3,3 +3,6 @@
 .kimi.env
 .ornith-f3a.env
 .claude/hooks/vault-guard.sh
+.cclm-f3a.env
+.lmstudio.env
+.codex/qwen4-f3a.config.toml
