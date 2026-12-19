@@ -434,7 +434,7 @@ def extract_limits(payload):
     prefix = "3p" if is_3p else "gemini"
 
     out = []
-    for label, suffix in (("5h", "5h"), ("7d", "weekly")):
+    for label, suffix in (("5h", "5h"), ("wk", "weekly")):
         bucket = quota.get("%s-%s" % (prefix, suffix))
         if not isinstance(bucket, dict) or bucket.get("disabled"):
             continue
@@ -490,7 +490,7 @@ def render_loc_part(folder, branch, max_folder=None, max_branch=None):
 
 
 def build_line1(name, effort, folder, branch, max_w):
-    sep = "%s │ %s" % (GRAY, RST)
+    sep = "%s | %s" % (GRAY, RST)
 
     def join(m, l):
         parts = [p for p in (m, l) if p]
@@ -618,7 +618,7 @@ def render_limits(limits, reset_mode="full", parens=True, inner_dot=True):
 
 
 def build_line2(ctx, tok, fallback_out, limits, max_w):
-    sep = "%s │ %s" % (GRAY, RST)
+    sep = "%s | %s" % (GRAY, RST)
     # Progressive degradation tiers: preserve all 5 items as long as possible.
     tiers = [
         # Tier 0: airy, full labels & parens (fits 120 cols comfortably)
