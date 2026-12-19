@@ -17,9 +17,11 @@ print the live Agent Skills bundled with the installed releases. Read them again
 ## If you received a brief
 
 Stay inside the assigned scope. Keep evidence in the designated report. When done or blocked,
-use the supplied return address (`reach` in an hc envelope) for one concise reply.
-`$HC_TERMINAL_ID` is your own local ID. Never send the result to yourself or guess an address.
-If a return address is unavailable, give the result and path as your final response in the tab.
+reply once to the explicit return address in the brief or its `reach` field. Verify with
+`hc get <address>` that the destination is a live agent first. The envelope's `from` and the
+parent can point to an exited shell. Never send to either on that evidence alone. If the
+return address is missing or stale, finish with the result and report path in your own tab.
+`$HC_TERMINAL_ID` is your local ID. Never reply to yourself or guess an address.
 Do not start more agents or close the controller's terminal.
 
 ## If you are coordinating
@@ -29,7 +31,10 @@ Choose a fitting interactive launcher, give each worker an explicit name and use
 For visible work check `herdr-app ls` and match the actual space's machine. Label a hidden worker
 with `hc label <address> herdr.space=<unprefixed-space-id>` without launching a duplicate. Focus
 only on request. Verify the terminal in the app, the live provider and model, and a fresh context.
-For a launch without a task, wait for readiness before `hc send`. Inspect ambiguous delivery before retrying.
+Before briefing, check your own `hc get "$HC_TERMINAL_ID"`. If it is stale and you cannot
+verify a live return address, request a final reply in the worker tab and collect it after
+`hc wait`. Wait for readiness before `hc send`. Check ambiguous delivery before retrying.
+A remote tab may be visible only in the controller's window. Check `herdr-app ls` there.
 
 Use `hc wait <address>` or `hc wait --children all`. One wait per tool call. End the call after
 each wait so messages can arrive. Never poll or use sleep to wait. A timeout is a check-in.
