@@ -34,6 +34,8 @@ daily (coding agents, via `~/Developer/setup/tools/coding-agents.sh`), `agent-lo
 (sessions into `~/AgentLog`; on the F3A it also fast-forwards its git-only TheVoid clone), plus, on the Macs, `packages-update` 4x daily
 (brew formulae, uv tools, bun globals; casks stay manual), nas-mount and ssh-keychain. LaunchAgents on macOS, systemd user timers on the F3A.
 `bgstatus` shows them, `bgstatus --all` for every machine, `bgstatus log <job>` for output.
+`ready-check --all` tells whether the three Macs are ready for a long task, `--fix` repairs the safe part,
+`caffeine on|off|status` keeps a Mac awake.
 Install coding agents only through that setup script, never with brew or npm.
 
 ## The Companion owl

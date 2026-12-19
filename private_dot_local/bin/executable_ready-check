@@ -236,14 +236,25 @@ def check(repo_name):
 # to touch uncommitted or hand-edited files.
 FIXES = {
     "dotfiles": [BIN / "dotfiles-pull"],
-    "dev-sync": [BIN / "dev-sync"],
-    "repo": [BIN / "dev-sync"],
-    "packages": [BIN / "packages-update"],
-    "updates": [BIN / "agents-update"],
+    "dev-sync": ["job", "dev-sync"],
+    "repo": ["job", "dev-sync"],
+    "packages": ["job", "packages-update"],
+    "updates": ["job", "agents-update"],
     "awake": [BIN / "caffeine", "on"],
     # `hc exec` ends everything that carries its HC_SCOPE, and open passes it on.
     "ollama": ["env", "-u", "HC_SCOPE", "open", "-gj", "-a", "Ollama", "--args", "hidden"],
 }
+
+
+def run_job(name, limit=900):
+    """Run the background job itself, so that its log and result show the new run."""
+    target = f"gui/{os.getuid()}/de.objektarium.{name}"
+    run("launchctl", "kickstart", target)
+    end = time.time() + limit
+    while time.time() < end:
+        time.sleep(2)
+        if not re.search(r"^\s*state = running", run("launchctl", "print", target)[1], re.M):
+            return
 
 
 def fix(result):
@@ -257,7 +268,10 @@ def fix(result):
         if row["check"] == "repo" and "behind" not in row["text"]:
             continue
         print(f"fixing {row['check']} ...", file=sys.stderr, flush=True)
-        run(*command, timeout=900)
+        if command[0] == "job":
+            run_job(command[1])
+        else:
+            run(*command, timeout=900)
         done.append(command)
         if row["check"] == "ollama":
             time.sleep(8)
@@ -283,7 +297,9 @@ def remote(host, repo_name, do_fix):
     try:
         return json.loads(out)
     except ValueError:
-        return {"rows": [{"check": "reach", "level": FAIL, "text": last(err) or f"no answer (exit {code})"}],
+        message = re.search(r'"message":"((?:[^"\\]|\\.)*)"', err)
+        text = message.group(1).replace('\\"', '"') if message else last(err) or f"no answer (exit {code})"
+        return {"rows": [{"check": "reach", "level": FAIL, "text": text}],
                 "versions": {}, "head": None}
 
 
