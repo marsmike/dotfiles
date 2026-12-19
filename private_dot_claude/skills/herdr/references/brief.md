@@ -29,6 +29,9 @@ Drop lines that don't apply. Templates already carry the general worker rules, s
 - **Write out the reply command.** A brief started with `hc run` has no `reach` field, so without it the
   worker finishes silently in its tab. From another Mac your address needs this Mac's machine name: check
   it there with `hc exec --on <machine> 'hc get <machine>/<t>'`.
+- **Long task:** have the report updated after every step, so that a fresh worker can go on after a crash
+  or a used-up limit. Use a new report name for every attempt.
+- **Missing or empty input:** say that it is a reason to stop. Otherwise it gets filled in plausibly.
 - **Goal, not steps.** Prescribe the method only where it matters.
 - **Examples are examples.** Say so, or they get hard-coded.
 - **For a review:** pin the commit range, name noise to ignore, and ask for blocking defects (wrong

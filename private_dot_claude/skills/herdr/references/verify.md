@@ -4,7 +4,8 @@ Workers have reported success for work that was incomplete, out of scope or solv
 Check in this order and stop at the first failure:
 
 1. **State.** `git rev-parse HEAD`, `git status` and `git diff <base>...<branch> --stat` on the worker's
-   machine match the report. A file outside the brief is a finding.
+   machine match the report. A file outside the brief is a finding. The report and every result file must
+   be newer than the launch: a leftover from an earlier run looks just as finished.
 2. **Diff.** Read it, not the summary. Look for weakened or skipped tests, deleted comments, hard-coded
    examples, leftover mocks and secrets.
 3. **Goal.** Does it solve the problem in the brief, or an easier one?
@@ -30,7 +31,8 @@ report path. **Two rounds at most.** If it still isn't right, fix it yourself or
 
 ## Stuck or lost
 
-- Quiet but `working`: leave it. Compaction and long tests take minutes.
+- Quiet but `working`: leave it. Compaction and long tests take minutes. Same screen after 20 minutes
+  without a test or build running: stalled, see step 5 of `SKILL.md`.
 - Looping, or asking what the brief answers: `hc interrupt <t>`, one precise correction. If that fails,
   start a fresh worker with a better brief. The brief is the usual culprit.
 - Exited: read its branch and report first. Work may be finished or half committed.

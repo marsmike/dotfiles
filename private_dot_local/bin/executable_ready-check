@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""ready-check: is this Mac ready for a long task?
+
+  ready-check                this Mac
+  ready-check mbp16 mbair    these Macs, through hc
+  ready-check --all          the three Macs
+  --fix                      repair what is safe to repair, then check again: dotfiles-pull,
+                             dev-sync, stale updates, caffeine on, start Ollama
+  --repo NAME                also compare ~/Developer/NAME with GitHub and between the Macs
+                             (default: the repo you are in)
+  --json                     for programs
+
+Exit 0: ready, maybe with warnings (!). Exit 1: something would stop or spoil a long run (x).
+It starts no agent and costs no tokens. Not checkable this way: Antigravity's sign-in.
+"""
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+HOME = Path.home()
+BIN = HOME / ".local/bin"
+DEV = HOME / "Developer"
+SRC = HOME / ".local/share/chezmoi"
+MACS = ["mbp14", "mbp16", "mbair"]
+MODEL = "deepseek-v4.1-flash:1214-cloud"
+OK, WARN, FAIL = "ok", "warn", "fail"
+
+os.environ["PATH"] = ":".join([str(BIN), f"{HOME}/.bun/bin", f"{HOME}/.opencode/bin", "/opt/homebrew/bin",
+                               "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
+os.environ["GIT_TERMINAL_PROMPT"] = "0"
+
+
+def run(*cmd, timeout=30):
+    try:
+        r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout,
+                           stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout.strip("\n"), r.stderr.strip()
+    except subprocess.TimeoutExpired:
+        return 124, "", f"no answer within {timeout} s"
+    except OSError as e:
+        return 127, "", str(e)
+
+
+def last(text):
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    return lines[-1] if lines else ""
+
+
+def jobs():
+    """The background jobs as bgstatus sees them."""
+    loader = importlib.machinery.SourceFileLoader("bgstatus", str(BIN / "bgstatus"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("bgstatus", loader))
+    loader.exec_module(module)
+    return {j["name"]: j for j in module.mac_jobs()}
+
+
+def job(found, name, max_hours):
+    j = found.get(name)
+    if not j or j["state"] == "NOT LOADED":
+        return FAIL, "the background job is not loaded (chezmoi apply)"
+    hours = (time.time() - j["last"]) / 3600 if j["last"] else None
+    age = "never ran" if hours is None else f"{hours:.0f}h ago" if hours >= 1 else f"{hours * 60:.0f}m ago"
+    if j["result"] not in (None, "0"):
+        return WARN, f"last run failed ({age}): {j['tail'][:110]}"
+    if hours is None or hours > max_hours:
+        return WARN, f"last run {age}"
+    return OK, f"on, last run {age}"
+
+
+# ---------- the checks: each returns (level, text) ----------
+
+def dotfiles():
+    code, _, err = run("git", "-C", SRC, "fetch", "-q")
+    if code:
+        return FAIL, f"can't reach GitHub: {last(err)}"
+    behind = run("git", "-C", SRC, "rev-list", "--count", "HEAD..@{u}")[1]
+    ahead = run("git", "-C", SRC, "rev-list", "--count", "@{u}..HEAD")[1]
+    dirty = run("git", "-C", SRC, "status", "--porcelain")[1]
+    code, pending, err = run("chezmoi", "status", timeout=60)
+    if code:
+        return FAIL, f"chezmoi status: {last(err)}"
+    problems = []
+    if behind != "0":
+        problems.append(f"{behind} commit(s) not pulled")
+    if pending:
+        names = [l[3:] for l in pending.splitlines()]
+        problems.append(f"{len(names)} file(s) not applied: {', '.join(names[:3])}")
+    if problems:
+        return FAIL, "; ".join(problems)
+    if dirty or ahead != "0":
+        return WARN, "applied, but the source has " + ("uncommitted edits" if dirty else f"{ahead} unpushed commit(s)")
+    return OK, f"pulled and applied ({run('git', '-C', SRC, 'rev-parse', '--short', 'HEAD')[1]})"
+
+
+def agents():
+    script = DEV / "setup/tools/coding-agents.sh"
+    if not script.exists():
+        return FAIL, f"{script} is missing (dev-sync)", {}
+    versions, bad = {}, []
+    for line in run("bash", script, "status", timeout=60)[1].splitlines():
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        version = re.search(r"\d+\.\d+[\w.\-]*", " ".join(parts[2:]))
+        versions[parts[0]] = version.group(0) if version else "?"
+        if parts[1] != "ok" or not version:
+            bad.append(parts[0])
+    if bad or not versions:
+        return FAIL, "missing, broken or in the wrong place: " + (", ".join(bad) or "all"), versions
+    return OK, " · ".join(f"{k} {v}" for k, v in versions.items()), versions
+
+
+def signins():
+    def claude():
+        try:
+            return json.loads(run("claude", "auth", "status")[1]).get("loggedIn") is True
+        except ValueError:
+            return False
+
+    tests = {
+        "claude": claude,
+        "codex": lambda: run("codex", "login", "status")[0] == 0,
+        # Not `gh auth status`: it also fails over an account that isn't the active one.
+        "github": lambda: run("gh", "api", "user", "-q", ".login")[0] == 0,
+    }
+    out = [name for name, test in tests.items() if not test()]
+    return (FAIL, "signed out: " + ", ".join(out)) if out else (OK, ", ".join(tests))
+
+
+def ollama():
+    def ask(path, body=None, post=False):
+        request = urllib.request.Request("http://127.0.0.1:11434/api/" + path, method="POST" if post else "GET",
+                                         data=json.dumps(body).encode() if body else None)
+        with urllib.request.urlopen(request, timeout=10) as r:
+            return json.load(r)
+    try:
+        version = ask("version")["version"]
+    except Exception:
+        return FAIL, "not running"
+    try:
+        if not ask("me", post=True).get("id"):
+            raise ValueError
+    except Exception:
+        return FAIL, f"{version}, signed out (ollama signin)"
+    try:
+        ask("show", {"model": MODEL}, post=True)
+    except Exception:
+        return FAIL, f"{version}, {MODEL} is missing (ollama pull)"
+    return OK, f"{version}, signed in, {MODEL}"
+
+
+def awake():
+    state = run(BIN / "caffeine", "status")[1]
+    return (OK, "caffeine on") if state == "on" else (FAIL, "caffeine is off")
+
+
+def power():
+    text = run("pmset", "-g", "batt")[1]
+    charge = re.search(r"(\d+)%", text)
+    if "'AC Power'" in text or not charge:
+        return OK, "plugged in"
+    return (FAIL if int(charge.group(1)) < 40 else WARN), f"on battery, {charge.group(1)}%"
+
+
+def disk():
+    free = shutil.disk_usage(HOME).free / 1e9
+    return (FAIL if free < 20 else WARN if free < 60 else OK), f"{free:.0f} GB free"
+
+
+def nas():
+    return (OK, "Media is mounted") if os.path.ismount("/Volumes/Media") else (WARN, "Media is not mounted (nas-mount)")
+
+
+def repo(name):
+    path = DEV / name
+    if not (path / ".git").exists():
+        return FAIL, f"{path} is missing", None
+    code, _, err = run("git", "-C", path, "fetch", "-q", timeout=60)
+    if code:
+        return FAIL, f"fetch failed: {last(err)}", None
+    branch, head = (run("git", "-C", path, "rev-parse", *a, "HEAD")[1] for a in (["--abbrev-ref"], ["--short=10"]))
+    code, counts, _ = run("git", "-C", path, "rev-list", "--left-right", "--count", "@{u}...HEAD")
+    if code:
+        return WARN, f"{branch} {head} has no upstream", head
+    behind, ahead = counts.split()
+    notes = [f"{n} {w}" for n, w in ((behind, "behind"), (ahead, "unpushed")) if n != "0"]
+    if run("git", "-C", path, "status", "--porcelain", "--untracked-files=no")[1]:
+        notes.append("uncommitted changes")
+    level = FAIL if behind != "0" else WARN if notes else OK
+    return level, f"{branch} {head}" + (", " + ", ".join(notes) if notes else ", same as GitHub"), head
+
+
+def check(repo_name):
+    found = jobs()
+    with ThreadPoolExecutor(12) as pool:
+        work = {
+            "dotfiles": pool.submit(dotfiles),
+            "dev-sync": pool.submit(job, found, "dev-sync", 2.5),
+            "packages": pool.submit(job, found, "packages-update", 13),
+            "updates": pool.submit(job, found, "agents-update", 26),
+            "agents": pool.submit(agents),
+            "sign-ins": pool.submit(signins),
+            "ollama": pool.submit(ollama),
+            "awake": pool.submit(awake),
+            "power": pool.submit(power),
+            "disk": pool.submit(disk),
+            "nas": pool.submit(nas),
+        }
+        if repo_name:
+            work["repo"] = pool.submit(repo, repo_name)
+        rows, extra = [], {}
+        for name, future in work.items():
+            try:
+                level, text, *more = future.result()
+            except Exception as e:
+                level, text, more = FAIL, f"the check itself failed: {type(e).__name__}: {e}", []
+            if more:
+                extra[name] = more[0]
+            rows.append({"check": name, "level": level, "text": text})
+    return {"rows": rows, "versions": extra.get("agents") or {}, "head": extra.get("repo")}
+
+
+# What --fix runs for a check that is not ok. Each of these is safe to repeat and refuses by itself
+# to touch uncommitted or hand-edited files.
+FIXES = {
+    "dotfiles": [BIN / "dotfiles-pull"],
+    "dev-sync": [BIN / "dev-sync"],
+    "repo": [BIN / "dev-sync"],
+    "packages": [BIN / "packages-update"],
+    "updates": [BIN / "agents-update"],
+    "awake": [BIN / "caffeine", "on"],
+    # `hc exec` ends everything that carries its HC_SCOPE, and open passes it on.
+    "ollama": ["env", "-u", "HC_SCOPE", "open", "-gj", "-a", "Ollama", "--args", "hidden"],
+}
+
+
+def fix(result):
+    done = []
+    for row in result["rows"]:
+        command = FIXES.get(row["check"])
+        if row["level"] == OK or not command or command in done:
+            continue
+        if row["check"] == "ollama" and row["text"] != "not running":
+            continue
+        if row["check"] == "repo" and "behind" not in row["text"]:
+            continue
+        print(f"fixing {row['check']} ...", file=sys.stderr, flush=True)
+        run(*command, timeout=900)
+        done.append(command)
+        if row["check"] == "ollama":
+            time.sleep(8)
+    return bool(done)
+
+
+def limits():
+    try:
+        rows = json.loads(run(BIN / "agent-limits", "--json")[1])["limits"]
+    except (ValueError, KeyError):
+        return {"check": "limits", "level": WARN, "text": "agent-limits gave no answer"}
+    used = [r for r in rows if r["used_percent"] is not None]
+    top = max((r["used_percent"] for r in used), default=0)
+    text = " · ".join(f"{r['agent']} {r['window']} {r['used_percent']:g}%" for r in used)
+    return {"check": "limits", "level": WARN if top > 85 else OK, "text": text or "nothing reported"}
+
+
+def remote(host, repo_name, do_fix):
+    command = "~/.local/bin/ready-check --json --local" + (" --fix" if do_fix else "")
+    if repo_name:
+        command += f" --repo {repo_name}"
+    code, out, err = run("hc", "exec", "--on", f"{host}.home", command, timeout=1800 if do_fix else 120)
+    try:
+        return json.loads(out)
+    except ValueError:
+        return {"rows": [{"check": "reach", "level": FAIL, "text": last(err) or f"no answer (exit {code})"}],
+                "versions": {}, "head": None}
+
+
+def here():
+    name = socket.gethostname().split(".")[0]
+    return next((m for m in MACS if name == m or name.startswith(m + "-")), name)
+
+
+def compare(results):
+    """Differences between the Macs that would make workers behave differently."""
+    rows = []
+    for agent in sorted({a for r in results.values() for a in r["versions"]}):
+        seen = {h: r["versions"][agent] for h, r in results.items() if agent in r["versions"]}
+        if len(set(seen.values())) > 1:
+            rows.append({"check": "versions", "level": WARN,
+                         "text": f"{agent}: " + ", ".join(f"{h} {v}" for h, v in seen.items())})
+    heads = {h: r["head"] for h, r in results.items() if r["head"]}
+    if len(set(heads.values())) > 1:
+        rows.append({"check": "repo", "level": FAIL,
+                     "text": "different commits: " + ", ".join(f"{h} {v}" for h, v in heads.items())})
+    return rows
+
+
+def current_repo():
+    code, common, _ = run("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+    path = Path(common).parent if code == 0 and common.endswith("/.git") else None
+    return path.name if path and path.parent == DEV else None
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("hosts", nargs="*")
+    p.add_argument("--all", action="store_true")
+    p.add_argument("--fix", action="store_true")
+    p.add_argument("--repo")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--local", action="store_true", help=argparse.SUPPRESS)  # one Mac's part of a larger check
+    a = p.parse_args()
+    if sys.platform != "darwin":
+        sys.exit("ready-check: Macs only")
+    if a.repo and not re.fullmatch(r"[A-Za-z0-9._-]+", a.repo):
+        p.error("--repo takes the folder name of a repo in ~/Developer")
+    name = a.repo or (None if a.local else current_repo())
+
+    def local():
+        result = check(name)
+        return check(name) if a.fix and fix(result) else result
+
+    if a.local:
+        print(json.dumps(local()))
+        return 0
+
+    me = here()
+    hosts = list(dict.fromkeys(h[:-5] if h.endswith(".home") else h for h in a.hosts)) or (MACS if a.all else [me])
+    with ThreadPoolExecutor(len(hosts)) as pool:
+        work = {h: pool.submit(local) if h == me else pool.submit(remote, h, name, a.fix) for h in hosts}
+        results = {h: f.result() for h, f in work.items()}
+    shared = [limits()] + compare(results)
+
+    levels = [r["level"] for res in results.values() for r in res["rows"]] + [r["level"] for r in shared]
+    ready = FAIL not in levels
+    if a.json:
+        print(json.dumps({"ready": ready, "hosts": results, "shared": shared}))
+        return 0 if ready else 1
+
+    tty = sys.stdout.isatty()
+    marks = {OK: ("32", "✓"), WARN: ("33", "!"), FAIL: ("31", "x")}
+
+    def show(title, rows):
+        print(f"\033[1m{title}\033[0m" if tty else title)
+        for r in rows:
+            color, mark = marks[r["level"]]
+            print(f"  \033[{color}m{mark}\033[0m" if tty else f"  {mark}", f"{r['check']:<9} {r['text']}")
+
+    for h, result in results.items():
+        show(h, result["rows"])
+    show("plans and Macs compared" if len(hosts) > 1 else "plans", shared)
+    warnings, failures = levels.count(WARN), levels.count(FAIL)
+    print(f"\n{'READY' if ready else 'NOT READY'}: {failures} to fix, {warnings} warning(s)"
+          + ("" if ready or a.fix else ". Try: ready-check --fix " + " ".join(a.hosts or (["--all"] if a.all else []))).rstrip())
+    return 0 if ready else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

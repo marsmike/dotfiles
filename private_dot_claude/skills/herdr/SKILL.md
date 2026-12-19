@@ -51,6 +51,9 @@ Read [references/brief.md](references/brief.md) before the first brief of a task
 
 ### 4. Launch
 
+Before a long task or the first worker on another Mac: `ready-check mbp16 mbair --repo <name>` (seconds, no
+tokens; without names it checks this Mac). `--fix` repairs what is safe. Don't start on a Mac that is NOT READY.
+
 ```sh
 hc run --bg --name "$name" --label herdr.space="$space" --cwd "$worktree" pi-worker "$brief"
 hc run --bg --on mbp16.home --name "$name" --label herdr.space="$remote_space" --cwd "$remote_worktree" opus-worker "$brief"
@@ -82,6 +85,8 @@ Workers on this Mac: `hc wait --children all` (or `any`). Workers on another Mac
 one after the other. `--children` doesn't see them and `all` returns at once as if everyone were done
 (hc 0.1.23). One wait per tool call, then end the call so messages can arrive.
 Never poll or sleep. A timeout is a check-in and a quiet worker is usually thinking or compacting.
+For long work wait with `--timeout 1200`. If the screen (`hc read`) is then the same as at the last
+check-in, the worker is stalled: `hc interrupt` it and ask where it stands, or start a fresh one with the report path.
 `blocked` can be momentary: read the screen before acting. Don't ping a worker that is working.
 
 ### 6. Verify, integrate, despawn
