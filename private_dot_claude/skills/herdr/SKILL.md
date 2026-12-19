@@ -45,5 +45,6 @@ Never request a password in chat.
 
 Remote addresses are machine-qualified. Use `hc exec --on <machine>` for short commands and
 `hc file` for remote files. Match remote paths to that machine. Children normally end with the
-parent. Use `--outlive-parent` only for intentionally persistent services. Clean up only your own
-finished workers. Never restart unrelated sessions or stop a user's server.
+parent. Use `--outlive-parent` only for intentionally persistent services. Despawn your own workers
+as soon as their result is checked (`hc kill`, then `hc rm`), and never anyone else's. Never
+restart unrelated sessions or stop a user's server.

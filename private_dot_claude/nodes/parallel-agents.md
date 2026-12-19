@@ -62,7 +62,10 @@ hc run --bg --on mbp16.home --name "$role" --label "herdr.space=$remote_space" -
 A remote template, path and space ID are the ones on that Mac. In `herdr-app ls` a remote space
 shows as `machine/sp…`: pass only the `sp…` part. Use the fully qualified address the launch
 returns for everything after. Require `first_message.sent: true`. If it is false, read the screen,
-clear the dialog (update notes, folder trust) and send the brief once. Verify the model with
+clear the dialog and send the brief once. Dismiss update notes and recaps. A trust or
+sign-in question is Mike's: ask, or decline for the session. Read which option is highlighted
+before pressing enter. Always pass `--cwd` with a project folder, because agents ask for trust in
+the home folder every time. Verify the model with
 `hc read "$worker" | tail -6`. Name the tab with `herdr-app do tab.rename --id "$tab" --name "$name"`.
 For an agent without a template, start it directly. Codex always needs `--no-daemon`.
 
@@ -81,6 +84,15 @@ Re: dataset | DONE | All pairs checked | out/timing/report.md
 Re: dataset | BLOCKED | Missing manifest | out/timing/report.md
 ```
 
+## Despawn when done
+
+Close a worker as soon as its result is checked and no follow-up is planned:
+`hc kill "$worker"; hc rm "$worker"`. Its report and the agent's own transcript stay on disk.
+Keep one standing by only for a follow-up you expect within minutes. After a long pause its prompt
+cache has expired and the next message pays for the whole context again, so start a fresh worker
+with the report path instead. Before ending a task, check `hc ls --table` and close every worker you
+started. Never close one that is working, blocked on Mike, or not yours.
+
 ## Supervise and integrate
 
 Wait with `hc wait "$worker"` or `hc wait --children all`, once per tool call. End the call to
@@ -92,8 +104,8 @@ repeated briefs and transcript dumps. Read the relevant report section and check
 Collect remote reports by exact path. Verify transferred hashes, compare alternatives on the
 same inputs, inspect diffs, and run project tests. The controller integrates and verifies one
 revision. When syncing the result, fast-forward only the intended clean branches and compare
-the final commit and artifact hashes on both machines. Report any divergence. Close only your
-own finished workers, retain their transcripts and leave unrelated services and tabs alone.
+the final commit and artifact hashes on both machines. Report any divergence. Leave unrelated
+services and tabs alone.
 
 ## Never commit what this session did not author
 

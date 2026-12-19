@@ -18,6 +18,7 @@ The controller owns integration. Workers stay within their briefs.
 - Roles, each started with one `hc run` template: `pi-worker` (Pi, DeepSeek 1214) is the main worker, fast and good. `opus-worker` (Claude Code, Opus) takes complex work. `antigravity` (Gemini Neon) takes complex work and reviews. `astra-worker` (Codex, GPT-6.3 Astra High) gives an independent opinion and takes complex topics. Allow long quiet runs.
 - Route permitted sensitive tasks such as authorized decryption only to Pi with `(ollama) deepseek-v4.1-flash:1214-cloud`. Keep secrets, keys and sensitive payloads local. Never substitute another model.
 - Start fresh per task, verify the live model before briefing, and keep transcripts. Use short email-style Herdr messages with a subject, scope and report path. Reply once on completion or blockage. Keep logs in the report.
+- Despawn each worker as soon as its result is checked and no follow-up is planned. Do not leave workers standing by.
 
 Open the one matching node in `~/.claude/nodes/`, follow at most one edge from it, then stop.
 
