@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-# Chezmoi modify script: pin the default model keys in ~/.codex/config.toml.
+# Chezmoi modify script: pin the model and status line in ~/.codex/config.toml.
 # Everything else (plugins, MCP servers, desktop, trust, hooks state) is written
 # by the Codex app per machine and passed through untouched.
 #
 # Profiles live next to it as ~/.codex/<name>.config.toml (codex -p <name>),
 # managed by chezmoi as plain files. Aliases: cx, cxa, cxf, cxl in ~/.zshrc.
+import json
+import os
 import re
 import sys
 
@@ -39,6 +41,49 @@ missing = [f"{k} = {v}" for k, v in MANAGED.items() if k not in seen]
 while head and not head[-1].strip():
     head.pop()
 head += missing
+
+# Preserve Codex's other TUI settings, including the built-in fallback items.
+def update_table(name, values):
+    header = re.compile(r"^\s*\[([^\]]+)\]\s*(?:#.*)?$")
+    start = next((i for i, line in enumerate(tail)
+                  if (m := header.match(line)) and m[1].strip() == name), None)
+    if start is None:
+        if tail and tail[-1].strip():
+            tail.append("")
+        tail.append(f"[{name}]")
+        start = len(tail) - 1
+    end = start + 1
+    while end < len(tail) and not tail[end].lstrip().startswith("["):
+        m = re.match(r"\s*([\w-]+)\s*=", tail[end])
+        if m and m[1] in values:
+            # Codex may reformat the provider's argument array across lines.
+            if m[1] == "args" and not tail[end].rstrip().endswith("]"):
+                while end + 1 < len(tail) and "]" not in tail[end]:
+                    if tail[end + 1].lstrip().startswith("["):
+                        break
+                    tail[end] += tail.pop(end + 1)
+            tail[end] = f"{m[1]} = {values.pop(m[1])}"
+        end += 1
+    tail[start + 1:start + 1] = [f"{k} = {v}" for k, v in values.items()]
+
+
+# Codex may save the picker selection as a subtable or as an inline value.
+provider = {"server": '"codex-footer"', "tool": '"statusline"'}
+if any(re.match(r"^\s*\[tui\.status_line_provider\]", line) for line in tail):
+    update_table("tui.status_line_provider", provider)
+else:
+    selection = ", ".join(f"{k} = {v}" for k, v in provider.items())
+    update_table("tui", {"status_line_provider": "{ " + selection + " }"})
+
+# MCP arguments don't undergo shell expansion. Resolve HOME at apply time.
+script = os.path.expanduser("~/.local/bin/codex-statusline")
+window = int(MANAGED["model_context_window"]) * 95 // 100
+args = ["-IS", script, str(window), MANAGED["model_auto_compact_token_limit"]]
+update_table("mcp_servers.codex-footer", {
+    "command": '"python3"',
+    "args": json.dumps(args, ensure_ascii=False),
+})
+
 if tail:
     head.append("")
 

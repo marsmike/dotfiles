@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""A Codex statusline provider using newline-delimited MCP over stdio."""
+
+import json
+import math
+import os
+import subprocess
+import sys
+import threading
+import time
+
+
+URI = "ui://codex-footer/footer"
+TOOL = {
+    "name": "statusline",
+    "title": "Session usage",
+    "description": "Show the current model, context, session tokens and limits in the Codex footer.",
+    "inputSchema": {"type": "object", "properties": {}},
+    "_meta": {
+        "openai/ui": {"entrypoints": [{"type": "statusline", "resourceUri": URI}]}
+    },
+}
+
+
+# Read Git off the MCP request path. Cache misses (including non-repos) too.
+_branch = ("", None, 0)
+_lookup = None
+
+
+def refresh_branch(cwd):
+    global _branch
+    name = None
+    try:
+        name = subprocess.check_output(
+            ["git", "-C", cwd, "symbolic-ref", "--short", "-q", "HEAD"],
+            stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=0.5,
+        ).decode("utf-8", "replace").strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    _branch = (cwd, name, time.monotonic() + 5)
+
+
+def branch(cwd):
+    global _lookup
+    path, name, expiry = _branch
+    if path != cwd or time.monotonic() >= expiry:
+        if _lookup is None or not _lookup.is_alive():
+            _lookup = threading.Thread(target=refresh_branch, args=(cwd,), daemon=True)
+            _lookup.start()
+    return name if path == cwd else None
+
+
+def short(name, width):
+    name = "".join(c for c in name if c.isprintable())
+    return name if len(name) <= width else name[:width - 6] + "…" + name[-5:]
+
+
+def countdown(reset, now):
+    seconds = reset - now
+    if seconds >= 86400:
+        days, hours = divmod(int(seconds // 3600), 24)
+        return f"{days}d{hours}h"
+    hours, minutes = divmod(math.ceil(seconds / 60), 60)
+    return f"{hours}h{minutes:02}m" if hours else f"{minutes}m"
+
+
+def render(state):
+    fields = []
+
+    def add(color, value):
+        if value:
+            fields.append({"type": "text", "props": {"color": "status-" + color},
+                           "children": [value]})
+
+    thread = state.get("thread", {})
+    model = thread.get("model", {})
+    name = model.get("id") or model.get("display_name")
+    add("model", " ".join(filter(None, [name, model.get("reasoning_level")])))
+    cwd = thread.get("workspace", {}).get("cwd")
+    if cwd:
+        add("path", short(os.path.basename(cwd.rstrip("/")) or "/", 12))
+        ref = branch(cwd)
+        if ref:
+            add("branch", "@" + short(ref, 16))
+
+    usage = thread.get("usage", {})
+    context = usage.get("context", {})
+    used = context.get("used_tokens")
+    if used is not None:
+        label = f"ctx {used}"
+        # The snapshot's used_percentage is relative to the usable window.
+        # Only apply the managed threshold to its matching window.
+        if context.get("context_window_size") == WINDOW:
+            limit = f"{LIMIT // 1000}k" if LIMIT % 1000 == 0 else str(LIMIT)
+            label += f"/{limit} {min(100, used * 100 // LIMIT)}%"
+        add("usage", label)
+
+    total = usage.get("total") or {}
+    inputs = total.get("total_input_tokens")
+    outputs = total.get("output_tokens")
+    cached = total.get("cache_read_input_tokens")
+    counts = []
+    if inputs is not None:
+        counts.append(f"in {inputs}")
+    if outputs is not None:
+        counts.append(f"out {outputs}")
+    if inputs and cached is not None:
+        counts.append(f"hit {cached * 100 / inputs:.1f}%")
+    add("usage", " ".join(counts))
+
+    now = time.time()
+    windows = {}
+    for rate in state.get("account", {}).get("rate_limits", []):
+        if rate.get("limit_id") == "codex":
+            for key in ("primary_limit", "secondary_limit"):
+                window = rate.get(key) or {}
+                windows[window.get("window_minutes")] = window
+    for minutes, label in ((300, "5h"), (10080, "wk")):
+        window = windows.get(minutes, {})
+        percent, reset = window.get("used_percent"), window.get("resets_at")
+        if percent is not None and (reset is None or reset > now):
+            remaining = " " + countdown(reset, now) if reset else ""
+            add("limit", f"{label} {percent:g}%{remaining}")
+
+    # Codex knows the available columns. Wrap between fields, never mid-count.
+    if fields:
+        return {"type": "row", "props": {"gap": 1, "rowGap": 0, "wrap": "wrap"},
+                "children": fields}
+
+
+def respond(method, params):
+    if method == "initialize":
+        return {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {"tools": {}, "resources": {}},
+            "serverInfo": {"name": "codex-footer", "version": "1.0"},
+        }
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {"tools": [TOOL]}
+    if method == "tools/call":
+        if params.get("name") != TOOL["name"]:
+            raise ValueError("Unknown tool name")
+        return {
+            "content": [{"type": "text", "text": f"The statusline resource is {URI}."}]
+        }
+    if method == "resources/list":
+        return {
+            "resources": [
+                {"name": "footer", "uri": URI, "mimeType": "application/json"}
+            ]
+        }
+    if method == "resources/templates/list":
+        return {"resourceTemplates": []}
+    if method == "resources/read":
+        if params.get("uri") != URI:
+            raise ValueError("Unknown resource URI")
+        state = params.get("_meta", {}).get("com.openai/codex-statusline-state", {})
+        try:
+            tree = render(state)
+        except (AttributeError, TypeError, ValueError, OverflowError, RuntimeError):
+            tree = None
+        return {
+            "contents": [
+                {
+                    "uri": URI,
+                    "mimeType": "application/json",
+                    "text": json.dumps(tree),
+                }
+            ]
+        }
+    raise KeyError(method)
+
+
+def main():
+    for line in sys.stdin.buffer:
+        reply = {"jsonrpc": "2.0", "id": None}
+        try:
+            request = json.loads(line)
+            if not isinstance(request, dict) or not isinstance(
+                request.get("method"), str
+            ):
+                reply["error"] = {"code": -32600, "message": "Invalid request"}
+            elif "id" not in request:
+                continue
+            else:
+                reply["id"] = request["id"]
+                reply["result"] = respond(request["method"], request.get("params", {}))
+        except json.JSONDecodeError:
+            reply["error"] = {"code": -32700, "message": "Parse error"}
+        except KeyError:
+            reply["error"] = {"code": -32601, "message": "Method not found"}
+        except (TypeError, ValueError, AttributeError):
+            reply["error"] = {"code": -32602, "message": "Invalid parameters"}
+        try:
+            print(json.dumps(reply), flush=True)
+        except BrokenPipeError:
+            return
+
+
+if __name__ == "__main__":
+    try:
+        WINDOW, LIMIT = map(int, sys.argv[1:])
+    except ValueError:
+        sys.exit(1)
+    if WINDOW > 0 and LIMIT > 0:
+        main()
