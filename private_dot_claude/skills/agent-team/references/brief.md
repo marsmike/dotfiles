@@ -24,6 +24,8 @@ created outside the worktree, surprises.
 
 Drop lines that don't apply. Templates already carry the general worker rules, so don't repeat them.
 
+- **Big files:** say "read them with small scripts that count and print at most 40 lines, never whole". One worker filled 85 % of its memory in nine minutes with
+  a vendor's JSON files (19 Dec 2026).
 - **Long task:** name save points: notes and scripts in the output folder from the first finding, a commit at each stage, a module file as soon as
   it reads one input. Notes complete at 60 % memory, hand over at 80 %: a fresh worker goes on from the notes, or from the session log when there are none. Use a new report name for every attempt.
 - **Missing or empty input:** say that it is a reason to stop. Otherwise it gets filled in plausibly.
