@@ -8,7 +8,10 @@
 
 **Worker defaults**
 
-When delegating, use visible Herdr tabs and the workflow in `~/.claude/nodes/parallel-agents.md`. The controller owns the plan, integration and checks. Workers stay within their briefs.
+For Herdr work, including delegation and worker replies, automatically use the `herdr` skill
+before acting. Read `~/.agents/skills/herdr/SKILL.md` directly if discovery is unavailable.
+Follow its live manuals and `~/.claude/nodes/parallel-agents.md`. Make worker tabs visible.
+The controller owns integration. Workers stay within their briefs.
 
 - Use Claude Code via `cco` or `ccf` for demanding reasoning, design and review. Allow long quiet runs. Use `ag` for an independent Antigravity perspective and Pi for bounded implementation and measurements.
 - Route permitted sensitive tasks such as authorized decryption only to Pi with `(ollama) deepseek-v4.1-flash:1214-cloud`. Keep secrets, keys and sensitive payloads local. Never substitute another model.

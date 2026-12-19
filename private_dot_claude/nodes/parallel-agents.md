@@ -1,5 +1,8 @@
 # Parallel agents in Herdr
 
+Start with the Herdr skill at `~/.agents/skills/herdr/SKILL.md` and the relevant bundled manuals.
+Use `hc templates` to check worker launchers. Preserve the requested model and verification steps.
+
 ## Route work before launching
 
 One controller checks prior results, defines acceptance tests and chooses independent scopes.
@@ -52,7 +55,7 @@ Use the fully qualified address for remote workers. Verify the prompt and model 
 
 3. For a reused Pi tab, send `hc keys "$worker" / n e w enter` and verify fresh context and
    the exact pinned tag. Keep the same session for follow-ups to the same task.
-4. Send one short brief with `hc send "$worker" "$brief"`. Treat Herdr addresses as mailboxes.
+4. For a plain launch, use `hc wait "$worker"` for readiness. Check the live prompt for a trust dialog or draft. Send one short brief with `hc send "$worker" "$brief"`. Treat Herdr addresses as mailboxes.
    No external email is involved.
 
 ```text
@@ -67,7 +70,8 @@ Re: dataset | BLOCKED | Missing manifest | out/timing/report.md
 
 ## Supervise and integrate
 
-Let Claude Code run for several minutes between checks and longer during substantial work.
+Wait with `hc wait "$worker"` or `hc wait --children all`, once per tool call. End the call to
+receive messages. Do not poll or sleep. Give Claude Code several minutes or longer for substantial work.
 Do other useful work in the meantime. A quiet terminal or client wait timeout is not a failure.
 Check `hc get "$worker"` and the assigned artifacts before intervening. Avoid routine pings,
 repeated briefs and transcript dumps. Read the relevant report section and check its evidence.
