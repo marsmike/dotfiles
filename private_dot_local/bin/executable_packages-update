@@ -55,7 +55,9 @@ def have(tool):
 
 def fail_output(*texts):
     lines = [l for t in texts for l in t.splitlines() if l.strip()]
-    for l in lines[-8:]:
+    # The reason can sit far above the end (brew update lists outdated packages after it).
+    errors = [l for l in lines if re.match(r"(error|fatal)\b", l.strip(), re.I)]
+    for l in errors[:8] or lines[-8:]:
         say(f"    {l}")
 
 
