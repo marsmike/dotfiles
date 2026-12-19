@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs agent-queue against a fake hc: no worker, no tokens, about a minute.
+# Runs agent-queue against a fake hc: no worker, no tokens, about three minutes.
 D=$(cd "$(dirname "$0")" && pwd)
 export FAKE=$(mktemp -d) AGENT_QUEUE_DIR=$(mktemp -d) AGENT_QUEUE_HC=$D/fake-hc HC_TERMINAL_ID=t1
 Q="python3 $D/../../private_dot_local/bin/executable_agent-queue"; echo working > $FAKE/status
@@ -14,18 +14,49 @@ ok "brief has commands" 'grep -q "agent-queue report .*/$id done" $FAKE/brief'
 $Q send $id "use metres" > $FAKE/o; ok "busy worker is not typed at" '[ ! -e $FAKE/typed ] && grep -q "next check" $FAKE/o'
 echo "# R" > $FAKE/r.md
 $Q report $id done "all good" --file $FAKE/r.md > $FAKE/o; ok "report refused while a correction is unread" '[ $? = 3 ] && grep -q metres $FAKE/o'
-$Q report $id done "all good" --file $FAKE/r.md --id aaaa0001 >/dev/null; $Q report $id done "all good" --file $FAKE/r.md --id aaaa0001 >/dev/null
+$Q report $id done "all good" --file $FAKE/r.md >/dev/null; $Q report $id done "all good" --file $FAKE/r.md >/dev/null
 ok "same report twice is stored once" '[ $(ls $AGENT_QUEUE_DIR/$id/report-* | wc -l) = 1 ]'
 $Q close $id accepted 2>/dev/null; ok "can't close with unread report" '[ $? = 1 ]'
 $Q wait --timeout 5 > $FAKE/o; ok "wait returns the report" '[ $? = 0 ] && grep -q "all good" $FAKE/o && grep -q report-1.md $FAKE/o'
 $Q read > $FAKE/o; ok "read once only" 'grep -q "nothing new" $FAKE/o'
 echo idle > $FAKE/status; $Q send $id "one more thing" > $FAKE/o; ok "idle worker is woken once" '[ $(wc -l < $FAKE/typed) = 1 ]'
 $Q check $id > $FAKE/o; ok "worker sees the message" 'grep -q "one more thing" $FAKE/o'
-for i in $(seq 20); do $Q report $id done "n$i" --id bbbb00$i >/dev/null & done; wait
+for i in $(seq 20); do $Q report $id done "n$i" >/dev/null & done; wait
 ok "20 writers at once lose nothing" '[ $($Q read | grep -c DONE) = 20 ]'
+# From the review by Codex, 2026-12-19
+R=other.home/$id                                    # the same task, as a worker on another Mac sees it
+echo working > $FAKE/status; $Q send $id "do not ship" >/dev/null; echo 1 > $FAKE/lose
+$Q report $R done stale > $FAKE/o; ok "lost answer: the correction still arrives" '[ $? = 3 ] && grep -q "do not ship" $FAKE/o'
+$Q send $id "second note" >/dev/null; echo 1 > $FAKE/lose; $Q check $R > $FAKE/o; ok "lost answer: check shows it" 'grep -q "second note" $FAKE/o'
+echo 3 > $FAKE/lose; $Q report $R done v1 --file $FAKE/r.md 2>/dev/null; a=$?; $Q report $R done v1 --file $FAKE/r.md >/dev/null
+ok "all answers lost, then repeated: one report" '[ $a = 5 ] && [ $($Q read | grep -c DONE) = 1 ]'
+$Q report $id done v2 >/dev/null; ($Q read $id $id; $Q read $id) > $FAKE/o1 & $Q wait $id --timeout 1 > $FAKE/o2; wait
+ok "two readers get a message once" '[ $(cat $FAKE/o1 $FAKE/o2 | grep -c DONE) = 1 ]'
+$Q send $id redo >/dev/null; $Q check $id >/dev/null; $Q close $id accepted 2>/dev/null; a=$?
+$Q report $id blocked "v3 failed" >/dev/null; $Q read >/dev/null; $Q close $id accepted 2>/dev/null; b=$?
+ok "an old done can't be accepted" '[ $a = 1 ] && [ $b = 1 ]'
+$Q send $id "change units" >/dev/null; $Q ask $id "which file?" > $FAKE/o; ok "an older message doesn't answer a new question" '[ $? = 3 ] && grep -q "NOT ASKED" $FAKE/o'
+rm $FAKE/typed; $Q send $id "are you there" >/dev/null; echo done > $FAKE/status; $Q wait --timeout 100 > $FAKE/o; a=$?
+ok "finished worker is woken once, then reported" '[ $a = 3 ] && [ $(wc -l < $FAKE/typed) = 1 ] && grep -q "react" $FAKE/o'
+$Q check $id >/dev/null; echo "" > $FAKE/status; $Q wait --timeout 100 > $FAKE/o; ok "a terminal without an agent is reported" '[ $? = 3 ] && grep -q "no agent" $FAKE/o'
+$Q rpc 000000 <<< '{"op":"unread"}' 2>/dev/null; ok "unknown task fails" '[ $? = 1 ]'
+# Visibility and health
+ok "the worker gets a tab in the controller's space" 'grep -q "herdr.space=sp1" $FAKE/run'
+ok "state and message are on the terminal" 'grep -q "aq.state=delivered aq.note=v2" $FAKE/labels && grep -q "aq.state=blocked aq.note=v3 failed" $FAKE/labels'
+H(){ python3 - "$AGENT_QUEUE_DIR/$id" "$@" <<'P'
+import json,sys,time
+f,key,sec=sys.argv[1]+"/health.json",sys.argv[2],int(sys.argv[3]); d=json.load(open(f)); d[key]=time.time()-sec; json.dump(d,open(f,"w"))
+P
+}
+echo working > $FAKE/status; $Q health >/dev/null; ok "a working worker is healthy" '[ $? = 0 ]'
+H still 1000; $Q health > $FAKE/o; ok "a frozen screen is a stall" '[ $? = 1 ] && grep -q stalled $FAKE/o && tail -1 $FAKE/labels | grep -q aq.state=problem'
+$Q wait --timeout 20 >/dev/null; a=$?; $Q wait --timeout 1 >/dev/null; b=$?; ok "a known problem ends a wait only once" '[ $a = 3 ] && [ $b = 4 ]'
+H look 0; $Q health >/dev/null; ok "health recovers" '[ $? = 0 ] && tail -1 $FAKE/labels | grep -qv problem'
+echo idle > $FAKE/status; touch $FAKE/no-controller; $Q health > $FAKE/o; $Q health > $FAKE/o; ok "a lost controller is noticed" 'grep -q "no controller" $FAKE/o'; rm $FAKE/no-controller
 echo blocked > $FAKE/status; $Q send $id go >/dev/null; $Q wait --timeout 40 > $FAKE/o; ok "blocked worker is reported" '[ $? = 3 ] && grep -q "is blocked" $FAKE/o'
 echo gone > $FAKE/status; $Q wait --timeout 5 > $FAKE/o; ok "vanished worker is reported" '[ $? = 3 ] && grep -q gone $FAKE/o'
 echo working > $FAKE/status; HC_TERMINAL_ID=t2 $Q wait 2>/dev/null; ok "another controller has nothing to wait for" '[ $? = 2 ]'
-HC_TERMINAL_ID=t2 $Q take $id >/dev/null; HC_TERMINAL_ID=t2 $Q close $id accepted > $FAKE/o; ok "take and close despawn" 'grep -q despawned $FAKE/o'
+HC_TERMINAL_ID=t2 $Q take $id >/dev/null; $Q check $id >/dev/null; $Q report $id done final >/dev/null; HC_TERMINAL_ID=t2 $Q read >/dev/null; HC_TERMINAL_ID=t2 $Q close $id accepted > $FAKE/o; ok "take and close despawn" 'grep -q despawned $FAKE/o'
 $Q check $id 2>$FAKE/o; ok "closed task tells the worker to stop" '[ $? = 6 ] && grep -q "Stop working" $FAKE/o'
-ok "nothing was ever typed at the controller" '! grep -q t1 $FAKE/typed'
+$Q report $id done late 2>/dev/null; ok "a late report can't reopen a closed task" '[ $? = 6 ] && $Q list --all | grep -q "closed: accepted"'
+ok "nothing was ever typed at the controller" '! grep -q "t1 " $FAKE/typed'

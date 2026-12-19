@@ -60,15 +60,17 @@ Before a long task or the first worker on another Mac: `ready-check mbp16 mbair 
 tokens; without names it checks this Mac). `--fix` repairs what is safe. Don't start on a Mac that is NOT READY.
 
 ```sh
-agent-queue start pi-worker --on mbp16.home --cwd "$worktree" --space "$space" --subject "<topic> | <task>" brief.md
+agent-queue start pi-worker --on mbp16.home --cwd "$worktree" --subject "<topic> | <task>" brief.md
 ```
 
 It stores the task, starts the worker, waits until the worker has really read the brief and checks the
 model on its screen. Leave out `--on` for this Mac. Don't start workers with a bare `hc run`: nothing would track them.
 
 - NOT PICKED UP: a dialog is in the way. Clear it and follow the line it prints. Sending blindly does the work twice.
-- `$space` comes from `herdr-app ls`. For another Mac pass space and tab IDs without the `machine/`
-  prefix. Template, path and space are the ones on the Mac where the worker runs.
+- Mike sees every worker: it gets its own tab in the space you work in (on another Mac in the space that is in use
+  there), named after the subject, and the sidebar shows its state and last message. So write the subject for Mike, short
+  and in plain words. `--space <id>` from `herdr-app ls` chooses another space, without the `machine/` prefix.
+  `--hidden` only for something nobody needs to see.
 - **Panes:** start the first worker as above, take its tab `id` from `herdr-app ls`, and add
   `--tab <id>` to the others. They join as split panes and the focus stays where it is.
   To show a *hidden* worker beside the focused pane: `herdr-app do terminal.keep --terminal <t> --place
@@ -94,8 +96,12 @@ shell allows. Keep one running while tasks are open. Nobody types into your chat
   the message at its next check, at the latest before it can report. An idle one is woken.
 - Change the plan? Tell the worker or close its task yourself, so it doesn't build on old instructions.
 - Never use `hc send` to a working agent. If it must stop now: `hc interrupt <worker>`, then `agent-queue send`.
-- Never poll or sleep. A quiet worker is usually thinking or compacting. If its screen (`hc read`) is the same at two
-  check-ins, it is stalled: interrupt it and ask where it stands, or close the task and start a fresh worker with the report.
+- Never poll or sleep. A quiet worker is usually thinking or compacting.
+
+**Health.** `wait`, and every two minutes a background job on each Mac, look at all open tasks: dialog or error,
+stopped without a report, screen unchanged for 15 minutes, brief or message not read, worker or Mac gone, controller gone.
+A problem ends your `wait` and shows red in Mike's sidebar. `agent-queue health` checks at once. On a problem look at the screen
+(`hc read`) first. Stalled: `hc interrupt` it and ask where it stands, or close the task and start a fresh worker with the report.
 
 ### 6. Verify, integrate, despawn
 

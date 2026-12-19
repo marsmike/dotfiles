@@ -11,11 +11,15 @@ Controller
   wait [ID...]            until a worker reports, asks, stops or disappears (Claude Code: in the background)
   read [ID...]            new reports and questions now, without waiting
   send ID TEXT            answer or correction: read at the worker's next check, wakes it only if idle
-  list [--all]            open tasks with the worker's live state
+  list [--all]            open tasks with the worker's live state and health
+  health                  check every open task now; a LaunchAgent does it every two minutes
   show ID                 brief, reports and history of one task
   take ID                 become the controller of a task whose controller is gone
   close ID accepted|rejected|cancelled|handed-off [--note WHY] [--keep]
                           record the verdict and despawn the worker
+Herdr shows all of it: each worker gets its own tab, and its terminal carries the labels aq.task, aq.subject,
+aq.state and aq.note, which the sidebar mod sheet-side-host draws and announces.
+
 Worker (REF is mac/id, as printed in the brief)
   brief REF               the task
   check REF               new messages from the controller
@@ -24,6 +28,7 @@ Worker (REF is mac/id, as printed in the brief)
 """
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -41,7 +46,9 @@ HOST = socket.gethostname()
 ME = os.environ.get("HC_TERMINAL_ID")
 MAX_OPEN = 3            # Mike, 2026-12-19: normally one worker, three at most
 PICKUP = 90             # seconds a worker has to read its brief
-QUIET = 20              # seconds a worker may sit idle without a report before that is news
+QUIET = 20              # seconds a worker may sit idle without a report before that is a problem
+STALLED = 15 * 60       # seconds a working worker's screen may stay the same
+UNREAD = 5 * 60         # seconds a report or question may wait for a controller
 MODELS = {"pi-worker": "deepseek-v4.1-flash:1214", "opus-worker": "Opus 5.5", "antigravity": "Neon",
           "verifier": "Neon", "astra-worker": "astra", "second-opinion": "Kimi K3.1"}
 WORKER_COMMANDS = ("brief", "check", "ask", "report")
@@ -114,31 +121,27 @@ def state(task, new, why=""):
         task["state"] = new
 
 
-def post(task, to, kind, text, mid=None, report=None):
-    """Add a message once: the same id again, after a lost answer, changes nothing."""
-    mid = mid or secrets.token_hex(4)
-    if any(m["id"] == mid for m in task["messages"]):
-        return False
-    task["messages"].append({"id": mid, "to": to, "kind": kind, "text": text, "report": report,
+def add(task, to, kind, text, report=None):
+    task["messages"].append({"id": secrets.token_hex(4), "to": to, "kind": kind, "text": text, "report": report,
                              "at": int(time.time()), "read": None})
-    return True
 
 
 def unread(task, to):
     return [m for m in task["messages"] if m["to"] == to and not m["read"]]
 
 
-def mark(tid, messages):
-    ids = {m["id"] for m in messages}
+def claim(tid):
+    """The controller's unread messages, marked read in the same step so that two readers never get one twice."""
     with change(tid) as task:
-        for m in task["messages"]:
-            if m["id"] in ids and not m["read"]:
-                m["read"] = int(time.time())
+        messages = unread(task, "controller")
+        for m in messages:
+            m["read"] = int(time.time())
+    return task, messages
 
 
 def tasks(ids=(), everything=False):
     if ids:
-        return [load(i) for i in ids]
+        return [load(i) for i in dict.fromkeys(ids)]
     found = [json.loads(p.read_text()) for p in ROOT.glob("*/task.json")]
     found = [t for t in found if everything or t["state"] != "closed"]
     return sorted(found, key=lambda t: t["created"])
@@ -167,18 +170,116 @@ def live(task):
     return (d.get("status") or {}).get("state") or "starting"
 
 
-def wake(task):
-    """Type one line into an idle worker that has unread messages. Herdr refuses if it is busy."""
-    if not unread(task, "worker"):
+def wake(task, now):
+    """Type one line into a worker that has finished its turn and has unread messages, once per message."""
+    with change(task["id"]) as task:
+        new = [m for m in unread(task, "worker") if not m.get("woken")]
+        for m in new:
+            m["woken"] = int(time.time())
+    if not new:
         return False
-    code, _ = hc_json("send", "--if", "idle", task["worker"],
+    # Herdr calls a finished turn "done", and --if knows only idle and working
+    code, _ = hc_json("send", *(["--if", "idle"] if now == "idle" else []), task["worker"],
                       f"New message from your controller. Run: agent-queue check {task['ref']}")
+    if code:
+        with change(task["id"]) as task:
+            for m in task["messages"]:
+                if m["id"] in {n["id"] for n in new}:
+                    m["woken"] = None
     return code == 0
 
 
 def screen(task, lines=12):
     _, out, _ = run([HC, "read", task["worker"]], timeout=30)
     return "\n".join([line.rstrip()[:160] for line in out.splitlines() if line.strip()][-lines:])
+
+
+def space(on):
+    """The Herdr space where a worker's tab belongs: the controller's own, or the one in use on the other Mac."""
+    if on:
+        _, d = hc_json("ls", "--json")
+        found = [t["address"] for t in d.get("terminals", []) if t["address"].startswith(on + "/")]
+    else:
+        found = [ME] if ME else []
+    for address in found:
+        label = (hc_json("get", address)[1].get("labels") or {}).get("herdr.space")
+        if label:
+            return label
+    return None
+
+
+def saved_health(tid):
+    try:
+        return json.loads((folder(tid) / "health.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_health(tid, h):
+    write(folder(tid) / "health.json", json.dumps(h))
+
+
+def publish(task, h=None):
+    """Show the task in Herdr: labels on the worker's terminal, sent only when they changed."""
+    if not task.get("worker"):
+        return
+    own = h is None
+    h = saved_health(task["id"]) if own else h
+    last = next((m for m in reversed(task["messages"]) if m["to"] == "controller"), None)
+    problem = h.get("problem")
+    note = problem or (last["text"] if last and task["state"] in ("question", "delivered", "blocked") else "")
+    labels = {"aq.task": task["ref"], "aq.subject": task["subject"], "aq.state": "problem" if problem else task["state"],
+              "aq.note": " ".join(note.split())[:140]}
+    if task["state"] == "closed":
+        labels = dict.fromkeys(labels, "")
+    if labels != h.get("labels"):
+        code, _ = hc_json("label", task["worker"], *[f"{k}={v}" for k, v in labels.items()])
+        if code == 0:
+            h["labels"] = labels
+            if own:
+                save_health(task["id"], h)
+
+
+def health(task):
+    """Look at a worker, remember since when it is like that, and return what is wrong with it, or None."""
+    h, t, now = saved_health(task["id"]), time.time(), live(task)
+    if now != h.get("state"):
+        h.update(state=now, since=t)
+    since = t - h["since"]
+    problem = None
+    if now == "working":
+        look = hashlib.sha256(re.sub(r"[\W\d_]+", "", screen(task, 200)).encode()).hexdigest()
+        if look != h.get("look"):
+            h.update(look=look, still=t)
+        if t - h["still"] > STALLED:
+            problem = f"stalled: its screen hasn't changed for {STALLED // 60} minutes"
+    if now in ("idle", "done") and unread(task, "worker"):
+        if wake(task, now):              # it finished its turn before it saw the message
+            h["since"] = t
+        elif since > 60:
+            problem = "has an unread message and doesn't react"
+    elif now in ("idle", "done") and since > QUIET and task["state"] == "working":
+        problem = "stopped without a report"
+    elif now == "gone":
+        problem = "is gone"
+    elif now in ("blocked", "error") and since > 10:
+        problem = f"is {now}: a dialog, a sign-in or an error"
+    elif now == "unreachable" and since > 300:
+        problem = "is on a Mac that has been unreachable for 5 minutes"
+    elif now == "starting" and since > 60:
+        problem = "has no agent in its terminal: it exited or never started"
+    elif not task["picked"] and t - task["created"] > PICKUP + 30:
+        problem = "has not read its brief"
+    waiting = [m for m in unread(task, "controller") if t - m["at"] > UNREAD]
+    if not problem and (waiting or now in ("idle", "done")) and task["controller"] and \
+            hc_json("get", task["controller"])[1].get("state") != "live":
+        problem = f"has no controller any more: agent-queue take {task['id']}"
+    elif not problem and waiting:
+        problem = f"has been waiting {UNREAD // 60} minutes for its controller to read the queue"
+    h.update(problem=problem, checked=t)
+    publish(task, h)
+    save_health(task["id"], h)
+    return problem
 
 
 def show_messages(task, messages):
@@ -214,14 +315,15 @@ def c_start(a):
     ref = f"{HOST}/{tid}"
     write(home / "brief.md", text.strip() + "\n")
     task = {"id": tid, "ref": ref, "subject": a.subject, "state": "starting", "reason": None, "note": None,
-            "controller": ME, "worker": None, "template": a.template, "mac": a.on or HOST, "cwd": cwd,
+            "controller": ME, "worker": None, "picked": None, "template": a.template, "mac": a.on or HOST, "cwd": cwd,
             "base": run([HC, "exec", *on, "git", "-C", cwd, "rev-parse", "HEAD"])[1].strip() or None,
             "created": int(time.time()), "closed": None, "messages": [], "history": []}
     log(task, "created")
     write(home / "task.json", json.dumps(task, indent=1, ensure_ascii=False))
 
-    labels = [f"task={tid}"] + ([f"herdr.space={a.space}"] if a.space else []) + ([f"herdr.tab={a.tab}"] if a.tab else [])
-    argv = ["run", "--bg", "--json", "--no-notify", "--outlive-parent", *on, "--cwd", cwd, "--name", a.name or f"aq-{tid}"]
+    where = None if a.hidden else a.space or space(a.on)
+    labels = ([f"herdr.space={where}"] if where else []) + ([f"herdr.tab={a.tab}"] if a.tab else [])
+    argv = ["run", "--bg", "--json", "--no-notify", "--outlive-parent", *on, "--cwd", cwd, "--name", a.name or f"{a.template.split('-')[0]}-{tid}"]
     for label in labels:
         argv += ["--label", label]
     _, d = hc_json(*argv, a.template, f"Run this and do what it says: agent-queue brief {ref}", timeout=150)
@@ -235,14 +337,15 @@ def c_start(a):
         address = f"{a.on}/{address}"
     with change(tid) as task:
         task["worker"] = address
-    print(f"task {tid}  worker {address}", flush=True)
+    publish(task)
+    print(f"task {tid}  worker {address}" + ("" if where else "  (no tab: hidden, or no Herdr space is in use there)"), flush=True)
 
     end = time.time() + PICKUP
-    while load(tid)["state"] == "starting" and time.time() < end:
+    while not load(tid)["picked"] and time.time() < end:
         time.sleep(1)
     task = load(tid)
     text = screen(task, 200)
-    if task["state"] == "starting":
+    if not task["picked"]:
         print(f"NOT PICKED UP after {PICKUP} s. The worker has not read its brief. Its screen:\n{screen(task)}\n"
               f"Clear the dialog (hc read/keys {address}), then type only if the line is not there already:\n"
               f"  hc send {address} 'Run this and do what it says: agent-queue brief {ref}'")
@@ -256,51 +359,37 @@ def c_start(a):
     return 0
 
 
-def news(task, seen):
-    """What the controller must know about a task beside its messages, or None."""
-    now = live(task)
-    if now != seen.get("state"):
-        seen.update(state=now, since=time.time())
-    since = time.time() - seen["since"]
-    if now in ("idle", "done") and unread(task, "worker"):
-        wake(task)                       # it went idle before it saw the message
-        seen["since"] = time.time()
-        return None
-    if now == "gone":
-        return "the worker is gone"
-    if now in ("blocked", "error") and since > 10:
-        return f"the worker is {now} (a dialog, sign-in or error)"
-    if now == "unreachable" and since > 300:
-        return "the worker's Mac has been unreachable for 5 minutes"
-    if now in ("idle", "done") and since > QUIET and task["state"] in ("working", "starting"):
-        return "the worker stopped without a report"
-    return None
-
-
 def c_wait(a):
-    end, seen, looked = time.time() + a.timeout, {}, 0
+    end, looked = time.time() + a.timeout, 0
     if not mine(a.ids):
         die("no open task to wait for", 2)
     while True:
         found = False
         for task in mine(a.ids):
-            messages = unread(task, "controller")
-            if messages:
-                show_messages(task, messages)
+            if unread(task, "controller"):
+                show_messages(*claim(task["id"]))
                 sys.stdout.flush()
-                mark(task["id"], messages)
                 found = True
         if found:
             return 0
-        if time.time() - looked > 10:
+        if all(t["state"] == "closed" for t in mine(a.ids)):
+            die("no open task to wait for", 2)
+        if time.time() - looked > 15:
             looked = time.time()
             for task in mine(a.ids):
                 if task["state"] == "closed":
                     continue
-                what = news(task, seen.setdefault(task["id"], {}))
-                if what and not unread(load(task["id"]), "controller"):
-                    print(f"[{task['id']} {task['subject']}] {what}: {task['worker']}\n{screen(task) if what != 'the worker is gone' else ''}")
+                problem, h = health(task), saved_health(task["id"])
+                # the same problem again only after ten minutes, so that a known one doesn't end every wait
+                if problem and (problem != h.get("told") or time.time() - h.get("told_at", 0) > 600) \
+                        and not unread(load(task["id"]), "controller"):
+                    h.update(told=problem, told_at=time.time())
+                    save_health(task["id"], h)
+                    print(f"[{task['id']} {task['subject']}] worker {task['worker']} {problem}\n{'' if h['state'] == 'gone' else screen(task)}")
                     found = True
+                elif not problem and h.get("told"):
+                    h["told"] = None
+                    save_health(task["id"], h)
             if found:
                 return 3
         if time.time() > end:
@@ -313,25 +402,37 @@ def c_wait(a):
 def c_read(a):
     count = 0
     for task in mine(a.ids):
-        messages = unread(task, "controller")
+        task, messages = claim(task["id"])
         show_messages(task, messages)
-        sys.stdout.flush()
-        if messages:
-            mark(task["id"], messages)
         count += len(messages)
     if not count:
         print("nothing new")
+
+
+def c_health(a):
+    bad = 0
+    for task in tasks():
+        problem = health(task)
+        bad += bool(problem)
+        if problem or not a.quiet:
+            print(f"{time.strftime('%d.%m. %H:%M ') if a.quiet else ''}{task['id']}  {'x' if problem else 'ok'}  "
+                  f"worker {task['worker']} {problem or task['state']}  ({task['subject']})")
+    if not a.quiet and not tasks():
+        print("no open tasks")
+    return 1 if bad and not a.quiet else 0
 
 
 def c_send(a):
     with change(a.id) as task:
         if task["state"] == "closed":
             die(f"{a.id} is closed")
-        post(task, "worker", "message", a.text)
-        state(task, "working", "message to the worker")
+        add(task, "worker", "message", a.text)
+        if task["picked"]:
+            state(task, "working", "message to the worker")
+    publish(task)
     now = live(task)
-    if now in ("idle", "done") and wake(task):
-        print("the worker was idle and is reading it now")
+    if now in ("idle", "done") and wake(task, now):
+        print("the worker had finished its turn and was woken")
     elif now in ("gone", "unreachable"):
         print(f"stored, but the worker is {now}")
         return 1
@@ -350,6 +451,8 @@ def c_list(a):
         owner = "" if t["controller"] == ME else f"  controller {t['controller']}"
         print(f"{t['id']}  {t['state']:<10} worker {live(t):<11} {age(t['created']):>6}  {t['worker']}  {t['template']}  {t['subject']}"
               + (f"  [{new} unread]" if new else "") + owner)
+        if saved_health(t["id"]).get("problem"):
+            print(f"        x {saved_health(t['id'])['problem']}")
     if not rows:
         print("no open tasks")
 
@@ -375,17 +478,16 @@ def c_take(a):
 
 
 def c_close(a):
-    task = load(a.id)
-    if task["state"] == "closed":
-        die(f"{a.id} is closed already")
-    waiting = unread(task, "controller")
-    if waiting and a.reason != "cancelled":
-        die(f"{a.id} has {len(waiting)} unread message(s). Read them first: agent-queue read {a.id}")
-    if a.reason == "accepted" and not any(m["kind"] == "done" for m in task["messages"]):
-        die(f"{a.id} has no report that says done, so there is nothing to accept")
     if a.reason in ("rejected", "handed-off") and not a.note:
-        die(f"say why with --note, for whoever goes on with it")
+        die("say why with --note, for whoever goes on with it")
     with change(a.id) as task:
+        if task["state"] == "closed":
+            die(f"{a.id} is closed already")
+        waiting = unread(task, "controller")
+        if waiting and a.reason != "cancelled":
+            die(f"{a.id} has {len(waiting)} unread message(s). Read them first: agent-queue read {a.id}")
+        if a.reason == "accepted" and task["state"] != "delivered":
+            die(f"{a.id} is {task['state']}: there is no report that says done since your last message, so nothing to accept")
         task.update(reason=a.reason, note=a.note, closed=int(time.time()))
         state(task, "closed", " ".join(filter(None, [a.reason, a.note])))
     if task["worker"] and not a.keep:
@@ -394,60 +496,100 @@ def c_close(a):
         left = live(task)
         print(f"{a.id} {a.reason}, worker {'despawned' if left == 'gone' else 'is still ' + left + ': ' + task['worker']}")
     else:
+        publish(task)
         print(f"{a.id} {a.reason}")
 
 
 # ---- worker ----------------------------------------------------------------------------------------
+# Every step at the store is one locked change that can be repeated safely, because an answer can get lost
+# between two Macs. A message counts as read only when the worker's side confirms that it arrived.
 
-def remote(a, host):
-    """Run a worker command where the task lives. Tried three times: the message id makes that safe."""
-    argv = [a.cmd, a.ref.split("/", 1)[1]]
-    stdin = None
-    if a.cmd == "report":
-        argv += [a.result, a.text, "--id", a.id or secrets.token_hex(4)]
-        if a.file:
-            stdin = Path(a.file).read_text()
-            argv += ["--file", "-"]
-    elif a.cmd == "ask":
-        argv += [a.text, "--id", a.id or secrets.token_hex(4)]
-    for attempt in range(3):
-        if attempt:
+def serve(tid, ask):
+    answer = step(tid, ask)
+    if ask["op"] in ("picked", "post") and "closed" not in answer:
+        publish(load(tid))
+    return answer
+
+
+def step(tid, ask):
+    op = ask["op"]
+    with change(tid) as task:
+        if task["state"] == "closed":
+            return {"closed": task["reason"]}
+        waiting = unread(task, "worker")
+        if op == "picked":
+            task["picked"] = task["picked"] or int(time.time())
+            if task["state"] == "starting":
+                state(task, "working", "brief read")
+        elif op == "got":
+            for m in waiting:
+                if m["id"] in ask["ids"]:
+                    m["read"] = int(time.time())
+        elif op == "post":
+            last = task["messages"][-1] if task["messages"] else {}
+            if last.get("to") == "controller" and (last["kind"], last["text"], last.get("body")) == (
+                    ask["kind"], ask["text"], ask["body"]):      # a repeated try after a lost answer
+                return {"stored": True}
+            if waiting:
+                return {"messages": waiting}
+            path = None
+            if ask["report"] is not None:
+                path = folder(tid) / f"report-{1 + sum(1 for m in task['messages'] if m['report'])}.md"
+                write(path, ask["report"])
+            add(task, "controller", ask["kind"], ask["text"], str(path) if path else None)
+            task["messages"][-1]["body"] = ask["body"]
+            state(task, {"done": "delivered"}.get(ask["kind"], ask["kind"]))
+            return {"stored": True}
+        return {"messages": waiting, "ref": task["ref"], "subject": task["subject"], "cwd": task["cwd"],
+                "brief": (folder(tid) / "brief.md").read_text() if op == "brief" else None}
+
+
+def call(ref, op, **more):
+    host, _, tid = ref.rpartition("/")
+    ask = {"op": op, **more}
+    if not host or host == HOST or ((folder(tid) / "task.json").exists() and load(tid)["ref"] == ref):
+        answer = serve(tid, ask)
+    else:
+        answer = None
+        for attempt in range(3):
             time.sleep(5 * attempt)
-        code, out, err = run([HC, "exec", *(["-i"] if stdin is not None else []), "--on", host, "--timeout", "100", "sh", "-c",
-                              'exec "$HOME/.local/bin/agent-queue" "$@"', "agent-queue", *argv], stdin, timeout=120)
-        if out.strip() or "agent-queue:" in err:      # it ran there, whatever it said
-            sys.stdout.write(out)
-            sys.stderr.write(err)
-            return code
-    die(f"NOT DELIVERED, {host} doesn't answer: {err.strip()[:200]}\nRun the same command again later. If it still "
-        "fails, end your turn and say so in your tab with the report path. Don't use another way to reach the controller.", 5)
+            code, out, err = run([HC, "exec", "-i", "--on", host, "sh", "-c", 'exec "$HOME/.local/bin/agent-queue" rpc "$1"',
+                                  "agent-queue", tid], json.dumps(ask), timeout=70)
+            if err.startswith("agent-queue:"):
+                sys.stderr.write(err)
+                sys.exit(code or 1)
+            try:
+                answer = json.loads(out)
+                break
+            except ValueError:
+                continue
+        if not isinstance(answer, dict) or "error" in answer:
+            die(f"NO ANSWER from {host}: {(err or out).strip()[:200]}\nRun exactly the same command again in a while, it can't "
+                "arrive twice. If it still fails, end your turn and say so in your tab with the report path. Don't use "
+                "another way to reach the controller.", 5)
+    if "closed" in answer:
+        die(f"this task is closed ({answer['closed']}). Stop working on it, change nothing more and end your turn.", 6)
+    return answer
 
 
-def give(task):
-    """Print the controller's unread messages to the worker."""
-    messages = unread(task, "worker")
+def give(ref, answer):
+    """Print the controller's messages, then confirm them."""
+    messages = answer.get("messages") or []
     for m in messages:
         print(f"From your controller, {age(m['at'])} ago:\n  {m['text']}")
     sys.stdout.flush()
     if messages:
-        mark(task["id"], messages)
-    return messages
-
-
-def open_task(a):
-    task = load(a.ref.split("/")[-1])
-    if task["state"] == "closed":
-        die(f"this task is closed ({task['reason']}). Stop working on it, change nothing more and end your turn.", 6)
-    return task
+        call(ref, "got", ids=[m["id"] for m in messages])
+    return bool(messages)
 
 
 def w_brief(a):
-    task = open_task(a)
-    ref, home = task["ref"], folder(task["id"])
-    print(f"""# Task {ref}: {task['subject']}
-From the controller agent, not typed by Mike. Work in {task['cwd']}.
+    t = call(a.ref, "brief")
+    ref = t["ref"]
+    print(f"""# Task {ref}: {t['subject']}
+From the controller agent, not typed by Mike. Work in {t['cwd']}.
 
-{(home / 'brief.md').read_text().strip()}
+{t['brief'].strip()}
 
 ## Talking to your controller
 Only through these commands. Never type into its terminal (no hc send).
@@ -456,46 +598,41 @@ Only through these commands. Never type into its terminal (no hc send).
 - When done or blocked, once: agent-queue report {ref} done|blocked "<result in one line>" --file <your report.md>
   The file is copied to the controller. Then end your turn. If you are needed again, you are woken.""")
     sys.stdout.flush()
-    with change(task["id"]) as task:
-        if task["state"] == "starting":
-            state(task, "working", "brief read")
+    call(a.ref, "picked")
 
 
 def w_check(a):
-    if not give(open_task(a)):
+    if not give(a.ref, call(a.ref, "unread")):
         print("no new messages, go on")
 
 
+def w_post(a, kind, text, report, what):
+    body = hashlib.sha256(report.encode()).hexdigest() if report is not None else None
+    answer = call(a.ref, "post", kind=kind, text=text, report=report, body=body)
+    if answer.get("stored"):
+        return True
+    give(a.ref, answer)
+    print(f"\nNOT {what}: the messages above came first. Deal with them, then try again if it is still needed.")
+    return False
+
+
 def w_ask(a):
-    tid = open_task(a)["id"]
-    with change(tid) as task:
-        if post(task, "controller", "question", a.text, a.id):
-            state(task, "question")
+    if not w_post(a, "question", a.text, None, "ASKED"):
+        return 3
     end = time.time() + 75
     while time.time() < end:
-        if give(open_task(a)):
-            return
-        time.sleep(2)
+        if give(a.ref, call(a.ref, "unread")):
+            return 0
+        time.sleep(3)
     print("Your question is stored, no answer yet. End your turn now. You are woken when the answer is there.")
+    return 0
 
 
 def w_report(a):
-    task = open_task(a)
-    if not any(m["id"] == a.id for m in task["messages"]) and give(task):
-        print("\nNOT REPORTED: the messages above came first. Deal with them, then report again.")
+    if a.file and not Path(a.file).is_file():
+        die(f"no report file {a.file}. Not reported.")
+    if not w_post(a, a.result, a.text, Path(a.file).read_text() if a.file else None, "REPORTED"):
         return 3
-    text = None
-    if a.file:
-        text = sys.stdin.read() if a.file == "-" else Path(a.file).read_text()
-    with change(task["id"]) as task:
-        path = None
-        if text is not None:
-            n = 1 + sum(1 for m in task["messages"] if m["report"])
-            path = folder(task["id"]) / f"report-{n}.md"
-        if post(task, "controller", a.result, a.text, a.id, str(path) if path else None):
-            if path:
-                write(path, text)
-            state(task, "delivered" if a.result == "done" else "blocked")
     print("Reported. End your turn now.")
     return 0
 
@@ -509,12 +646,14 @@ def main():
     c.add_argument("--subject", required=True)
     for o in ("--on", "--cwd", "--name", "--space", "--tab"):
         c.add_argument(o)
+    c.add_argument("--hidden", action="store_true", help="no tab in Herdr")
     c.add_argument("--more", action="store_true", help=f"more than {MAX_OPEN} open tasks")
     for name in ("wait", "read"):
         c = s.add_parser(name)
         c.add_argument("ids", nargs="*")
         if name == "wait":
             c.add_argument("--timeout", type=int, default=1200)
+    s.add_parser("health").add_argument("--quiet", action="store_true", help="only problems, for the LaunchAgent")
     c = s.add_parser("send")
     c.add_argument("id")
     c.add_argument("text")
@@ -533,16 +672,13 @@ def main():
             c.add_argument("result", choices=["done", "blocked"])
         if name in ("ask", "report"):
             c.add_argument("text")
-            c.add_argument("--id", help=argparse.SUPPRESS)
         if name == "report":
             c.add_argument("--file")
+    if sys.argv[1:2] == ["rpc"]:             # the store's side of a worker command from another Mac
+        print(json.dumps(serve(sys.argv[2], json.load(sys.stdin))))
+        return 0
     a = p.parse_args()
     if a.cmd in WORKER_COMMANDS:
-        host, _, tid = a.ref.rpartition("/")
-        if getattr(a, "file", None) and a.file != "-" and not Path(a.file).is_file():
-            die(f"no report file {a.file}. Not reported.")
-        if host and host != HOST and not (folder(tid) / "task.json").exists():
-            return remote(a, host)
         return globals()[f"w_{a.cmd}"](a)
     return globals()[f"c_{a.cmd}"](a)
 

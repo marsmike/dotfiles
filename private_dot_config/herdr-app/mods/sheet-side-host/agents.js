@@ -1,6 +1,7 @@
 import { div, image, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
+import { QueueWatch, chip, taskOf } from "./queue.js";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
@@ -80,6 +81,7 @@ const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON
 export class AgentList {
   constructor(cx, persist) {
     this.persist = persist;
+    this.queue = persist ? new QueueWatch() : null;
     this.idleOpen = localStorage.getItem("idle.open") === "true";
     this.folded = new Set();
     this.pendingPins = new Map();
@@ -195,11 +197,12 @@ export class AgentList {
     const pic = appIcon(a.program, 15, t);
     const full = byPriority || a.pinned;
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
+    const task = this.tasks.get(a.address);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     return h_flex().id(`agent-${a.address}`).h(30).px(8).gap(7).rounded(7).flex_none().items_center()
       .when(a.focused, el => el.bg(t.selected))
       .hover(s => s.bg(t.hover)).cursor_pointer()
-      .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
+      .tooltip([a.space_name, task?.subject ?? detail, machine, task?.note].filter(Boolean).join(" · "))
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
         else if (this.hovered === a.address) this.hovered = null;
@@ -211,6 +214,7 @@ export class AgentList {
       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
         .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
         .when(full && Boolean(detail), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${detail}`))))
+      .when(Boolean(task?.text), el => el.child(chip(t, task)))
       .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
       .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
         .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
@@ -234,20 +238,32 @@ export class AgentList {
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority) {
     const pic = appIcon(k.program, 14, t);
-    return h_flex().id(`helper-${parent}-${k.address}`).h(26).pl(28).pr(8).rounded(7).flex_none().items_center()
+    const task = this.tasks.get(k.address);
+    const name = k.name || k.template || k.program?.name || k.address;
+    const machine = k.address.includes("/") ? k.address.split("/")[0] : null;
+    // A queue task takes two lines: what it is about, then who does it and what it said last.
+    const under = task ? [name, machine, task.note].filter(Boolean).join(" · ") : null;
+    return h_flex().id(`helper-${parent}-${k.address}`).h(task ? 40 : 26).pl(28).pr(8).rounded(7).flex_none().items_center()
       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
+      .when(Boolean(task), el => el.tooltip([task.subject, under].join("\n")))
       .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
       .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
         .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
-      .child(div().flex_1().min_w(0).truncate().text_color(k.address === shown ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().truncate().text_color(k.address === shown ? t.foreground : t.muted).child(task?.subject ?? name))
+        .when(Boolean(under), el => el.child(div().truncate().text_size(10.5)
+          .text_color(task?.state === "problem" ? t.blocked : t.dim).child(under))))
+      .when(Boolean(task?.text), el => el.child(div().ml(6).mr(4).child(chip(t, task))))
       .child(mark(t, status, byPriority));
   }
 
   rows(t, rail) {
     const all = terminals();
     if (this.persist) this.restorePins(all);
+    this.queue?.look();
+    this.tasks = new Map(all.map(k => [k.address, taskOf(k)]).filter(([, task]) => task));
     const list = agents().map(agent => {
       const request = this.pendingPins.get(agent.address);
       if (!request?.visible) return agent;

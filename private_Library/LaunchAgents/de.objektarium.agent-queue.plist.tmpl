@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Health check of the open agent-queue tasks of this Mac. Without open tasks it ends at once. -->
+<dict>
+  <key>Label</key><string>de.objektarium.agent-queue</string>
+  <key>ProgramArguments</key>
+  <array><string>{{ .chezmoi.homeDir }}/.local/bin/agent-queue</string><string>health</string><string>--quiet</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>StartInterval</key><integer>120</integer>
+  <key>StandardOutPath</key><string>{{ .chezmoi.homeDir }}/Library/Logs/agent-queue.log</string>
+  <key>StandardErrorPath</key><string>{{ .chezmoi.homeDir }}/Library/Logs/agent-queue.log</string>
+</dict>
+</plist>

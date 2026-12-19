@@ -183,6 +183,17 @@ def nas():
     return (OK, "Media is mounted") if os.path.ismount("/Volumes/Media") else (WARN, "Media is not mounted (nas-mount)")
 
 
+def workers():
+    """Open agent-queue tasks of this Mac, and whether something looks after them."""
+    if run("launchctl", "print", f"gui/{os.getuid()}/de.objektarium.agent-queue")[0]:
+        return FAIL, "the agent-queue health check is not loaded (chezmoi apply)"
+    code, out, err = run(BIN / "agent-queue", "health", timeout=90)
+    if code == 0:
+        n = sum(" ok " in l for l in out.splitlines())
+        return OK, f"{n} open task(s), healthy" if n else "no open tasks, health check on"
+    return WARN, " / ".join(l.strip() for l in out.splitlines() if " x " in l)[:200] or last(err)
+
+
 def repo(name):
     path = DEV / name
     if not (path / ".git").exists():
@@ -217,6 +228,7 @@ def check(repo_name):
             "power": pool.submit(power),
             "disk": pool.submit(disk),
             "nas": pool.submit(nas),
+            "workers": pool.submit(workers),
         }
         if repo_name:
             work["repo"] = pool.submit(repo, repo_name)
