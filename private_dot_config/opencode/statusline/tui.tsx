@@ -98,7 +98,8 @@ export default Plugin.define({
     const triggerInFlight = new Set<string>()
 
     const scheduleTriggerFetch = (sessionID: string, key: string) => {
-      if (triggers.has(key) || triggerInFlight.has(key)) return
+      const known = triggers.get(key)
+      if (triggerInFlight.has(key) || known?.trigger || (known && Date.now() - known.at < 60_000)) return
       triggerInFlight.add(key)
       safe(() => {
         void context.client.experimental.session
@@ -113,7 +114,7 @@ export default Plugin.define({
           })
           .catch(() => {
             // Unknown for now; retried on a later repaint after a minute.
-            triggers.set(key, { trigger: undefined, at: Date.now() - 60_000 })
+            triggers.set(key, { trigger: undefined, at: Date.now() })
           })
           .finally(() => triggerInFlight.delete(key))
       })
@@ -214,14 +215,15 @@ export default Plugin.define({
             const key = `${ref.providerID}/${ref.id}`
             const cached = triggers.get(key)
             if (cached?.trigger) figures.contextTrigger = cached.trigger
-            else if (!cached) scheduleTriggerFetch(sessionID, key)
+            else scheduleTriggerFetch(sessionID, key)
           }
         }
 
         // 4 — session-cumulative tokens and cache hit rate.
         const totals = session?.tokens as TokenUsage | undefined
         if (totals) {
-          figures.sessionInput = totals.input
+          // All input, cached included, as in the other agents' status lines.
+          figures.sessionInput = (totals.input ?? 0) + (totals.cache?.read ?? 0) + (totals.cache?.write ?? 0)
           figures.sessionOutput = totals.output
           const hit = Line.cacheHitPercent(totals)
           if (hit !== undefined && ((totals.cache?.read ?? 0) > 0 || (totals.cache?.write ?? 0) > 0)) figures.cacheHit = hit

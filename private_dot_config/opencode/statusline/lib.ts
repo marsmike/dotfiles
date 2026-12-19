@@ -183,7 +183,7 @@ export const LEVELS: Level[] = [
   { limitResets: false, limits: false, trigger: false, hit: false, folderFull: false, effort: false, folder: false, inOut: false, branch: false },
 ]
 
-const SEP = " · "
+const SEP = " | "
 
 const run = (text: string, tone: Tone): Run => ({ text, tone })
 
@@ -226,7 +226,7 @@ export function composeLine(figures: Figures, level = 0): Run[] {
 
   for (const [meter, label] of [
     [lv.limits ? figures.fiveHour : undefined, "5h"],
-    [lv.limits ? figures.weekly : undefined, "week"],
+    [lv.limits ? figures.weekly : undefined, "wk"],
   ] as const) {
     if (!meter) continue
     const segment: Segment = [run(`${label} ${Math.round(meter.percent)}%`, meter.limited ? "bad" : "base")]
