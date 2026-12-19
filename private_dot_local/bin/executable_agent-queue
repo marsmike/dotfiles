@@ -87,6 +87,7 @@ MAX_PER_MAC = 4         # Mike, 2026-12-19: at most four open agents on each mac
 PICKUP = 90             # seconds a worker has to read its brief
 QUIET = 20              # seconds a worker may sit idle without a report before that is a problem
 STALLED = 15 * 60       # seconds a working worker's screen may stay the same
+FULL, TOO_FULL = 80, 93  # percent of a worker's memory: told to save and hand over, and shown as a problem (Mike, 2026-12-19)
 UNREAD = 5 * 60         # seconds a report or question may wait for a controller
 MODELS = {"pi-worker": "deepseek-v4.1-flash:1214", "opus-worker": "Opus 5.5", "antigravity": "Neon",
           "verifier": "Neon", "astra-worker": "astra", "second-opinion": "Kimi K3.1"}
@@ -374,6 +375,33 @@ def tell_controller(controller):
     return True
 
 
+def memory(text):
+    """How full the worker's memory is in percent, from the last footer on its screen, or None."""
+    found = re.findall(r"ctx\s+[\d.]+[kKmM]?/[\d.]+[kKmM]?\s+([\d.]+)\s*%", text)
+    return float(found[-1]) if found else None
+
+
+SAVE_NOW = ("Automatic message: your memory is at {n:.0f} %. Finish the running step, start nothing new. Commit what works, write findings, open points and the paths of "
+            "your scripts into NOTES.md in your output folder (nothing only in /tmp), then report, PARTLY if something remains. A fresh worker goes on from there. That is no failure.")
+
+
+def watch_memory(task, h, text):
+    """Tell a worker once that its memory is nearly full. Returns the problem for the controller, or None."""
+    full = memory(text)
+    if full is None:
+        return None
+    h["memory"] = full
+    if full < 60:
+        h["memory_told"] = False          # it compacted or was replaced
+    elif full >= FULL and not h.get("memory_told") and task["state"] == "working":
+        h["memory_told"] = True
+        with change(task["id"]) as t:
+            add(t, "worker", "message", SAVE_NOW.format(n=full))
+    if full >= TOO_FULL:
+        return f"has a full memory (over {TOO_FULL} %): see that its work is saved, then a fresh worker goes on"
+    return None
+
+
 def health(task):
     """Look at a worker, remember since when it is like that, and return what is wrong with it, or None."""
     h, t, now = saved_health(task["id"]), time.time(), live(task)
@@ -382,7 +410,9 @@ def health(task):
     since = t - h["since"]
     problem = None
     if now == "working":
-        look = hashlib.sha256(re.sub(r"[\W\d_]+", "", screen(task, 200)).encode()).hexdigest()
+        text = screen(task, 200)
+        problem = watch_memory(task, h, text)
+        look = hashlib.sha256(re.sub(r"[\W\d_]+", "", text).encode()).hexdigest()
         if look != h.get("look"):
             h.update(look=look, still=t)
         if t - h["still"] > STALLED:
@@ -642,6 +672,9 @@ def c_list(a):
         owner = "" if t["controller"] == ME else f"  controller {t['controller']}"
         print(f"{t['id']}  {t['state']:<10} worker {live(t):<11} {age(t['created']):>6}  {t['worker']}  {t['template']}  {t['subject']}"
               + (f"  [{new} unread]" if new else "") + owner)
+        full = saved_health(t["id"]).get("memory")
+        if full and full >= 60:
+            print(f"        memory {full:.0f} %" + (", told to save and hand over" if saved_health(t["id"]).get("memory_told") else ""))
         if saved_health(t["id"]).get("problem"):
             print(f"        x {saved_health(t['id'])['problem']}")
     if not rows:

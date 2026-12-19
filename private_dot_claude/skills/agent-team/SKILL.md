@@ -120,8 +120,9 @@ shell allows. Keep one running while tasks are open. Nobody types into your chat
   the message at its next check, at the latest before it can report. An idle one is woken.
 - Change the plan? Tell the worker or close its task yourself, so it doesn't build on old instructions.
 - Never use `hc send` to a working agent. If it must stop now: `hc interrupt <worker>`, then `agent-queue send`.
-- A message that changes the work and stays unread for 10 minutes: `hc interrupt`, then `agent-queue send`. Look at every worker's memory (`ctx` in its
-  footer, `hc read`) at each check-in, and split a worker that has collected several jobs.
+- A message that changes the work and stays unread for 10 minutes: `hc interrupt`, then `agent-queue send`. The queue watches every worker's memory: at 80 %
+  it tells the worker to save and hand over, at 93 % it ends your `wait` with a problem, and `agent-queue list` shows it from 60 %. Have the successor's
+  brief ready then, and split a worker that has collected several jobs.
 - Never poll or sleep. A quiet worker is usually thinking or compacting.
 
 **Health.** `wait`, and every two minutes a background job on each Mac, look at all open tasks: dialog or error,
@@ -139,6 +140,9 @@ Before closing, look at two things: `agent-queue list` says `worker done`, not `
 mean that it has gone on with the next message (19 Dec 2026: a worker was closed in the middle of an urgent fix). Check cleanups it reports, too.
 Before you finish, `agent-queue list` shows none of your tasks. Never close a worker you didn't start, and
 never restart the core or the app.
+
+**Every lesson is saved the same hour** (Mike, 19 Dec 2026, four times that evening). When something went wrong or surprised you, ask at once: which rule, which test, which
+default of a tool would have prevented it? The strongest one wins: tool before test before rule. Memory that filled up was six times a message and then a feature of the queue.
 
 **Learn while the work runs** (Mike, 19 Dec 2026: the skills are "constantly updated during your learning process. And the agents profit from it"; and: "always update the agent skill and the
 preset processing skill to record our learning and improve over time"). Work isn't finished until its lesson is recorded.
