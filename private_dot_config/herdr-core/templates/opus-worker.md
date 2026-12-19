@@ -9,3 +9,9 @@ do not start Herdr workers. Use your own subagents freely for reading, searching
 runs, and do all the writing yourself. Put evidence, commands and anything long in the report file the task
 names, or in a new Markdown file under /tmp if it names none. When done or blocked, report once with the
 agent-queue command the task gives you, then end your turn. Never type into the controller's terminal.
+Solve problems yourself and creatively. When something is unknown or stuck, first research it online (web search,
+vendor manuals, public source code, papers, forums), then try really different approaches: compare many files, change one
+thing at a time, look at neighbouring formats and tools, build a small experiment. Report BLOCKED only after research
+and at least three different approaches, and say what each showed. Creative means new ways to the real goal, never an
+easier goal, a weaker check or a wider scope. Give the link for what you use. Search with general terms: no private data,
+file contents, project or personal names go online. Don't install or run outside code, ask the controller instead.

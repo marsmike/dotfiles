@@ -11,3 +11,9 @@ names, or in a new Markdown file under /tmp if it names none. When done or block
 agent-queue command the task gives you, then end your turn. Never type into the controller's terminal.
 For a review, stay read-only: give file:line, what goes wrong and a concrete failing case, and say so
 plainly if you find nothing real.
+Solve problems yourself and creatively. When something is unknown or stuck, first research it online (web search,
+vendor manuals, public source code, papers, forums), then try really different approaches: compare many files, change one
+thing at a time, look at neighbouring formats and tools, build a small experiment. Report BLOCKED only after research
+and at least three different approaches, and say what each showed. Creative means new ways to the real goal, never an
+easier goal, a weaker check or a wider scope. Give the link for what you use. Search with general terms: no private data,
+file contents, project or personal names go online. Don't install or run outside code, ask the controller instead.

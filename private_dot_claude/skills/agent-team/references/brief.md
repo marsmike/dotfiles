@@ -13,7 +13,8 @@ Read first: <paths>
 Change only: <files or folders>. Everything else is a question, not a change.
 Contract: <names, signatures, formats that must not change>
 Done when: <exact commands that must pass, and the bar beyond "it runs">
-Stop and report BLOCKED if: <premise wrong, scope has to grow, two failed attempts at the same check>
+Research: <what to look up online first, known leads; the worker looks for solutions itself>
+Stop and report BLOCKED if: <premise wrong, scope has to grow, or still stuck after online research and three different approaches>
 Commit: <on branch X | leave uncommitted>. Don't push, publish or message anyone else.
 Report: <path>. First line DONE or BLOCKED. Then changes, checks with exit status, not checked,
 created outside the worktree, surprises.
@@ -25,6 +26,9 @@ Drop lines that don't apply. Templates already carry the general worker rules, s
   or a used-up limit. Use a new report name for every attempt.
 - **Missing or empty input:** say that it is a reason to stop. Otherwise it gets filled in plausibly.
 - **Goal, not steps.** Prescribe the method only where it matters.
+- **Let them research and be creative** (Mike, 19 Dec 2026: "instruct the agents itself to research and find solutions
+  creatively"). The worker templates say so, Pi has `web_search` and `web_fetch` too. Name the open problem and the leads you know, not the
+  solution. Don't end a brief with "stop after two attempts".
 - **Examples are examples.** Say so, or they get hard-coded.
 - **For a review:** pin the commit range, name noise to ignore, and ask for blocking defects (wrong
   result, data loss, security, with a failing case) apart from advice. Don't hand over your own verdict. Reviewers other than
