@@ -325,7 +325,9 @@ def c_start(a):
     if len(running) >= MAX_OPEN and not a.more:
         die(f"{len(running)} tasks are open ({', '.join(t['id'] for t in running)}). Close one first, or pass --more if Mike wants it.")
     on = ["--on", a.on] if a.on else []
-    cwd = re.sub(r"^~(?=/|$)", str(Path.home()), a.cwd or os.getcwd())
+    # The same folder there: the home folder is /Users/mike on a Mac and /home/mike on f3a.
+    there = run([HC, "exec", *on, "sh", "-c", 'printf %s "$HOME"'])[1].strip() if a.on else ""
+    cwd = re.sub(rf"^(~|{re.escape(str(Path.home()))})(?=/|$)", lambda _: there or str(Path.home()), a.cwd or os.getcwd())
     if run([HC, "exec", *on, "test", "-d", cwd])[0]:
         die(f"{a.on or HOST} has no folder {cwd}, or is unreachable. Nothing was started.")
     if a.on and run([HC, "exec", *on, "sh", "-c", f'"$HOME/.local/bin/hc" exec --on {HOST} true'])[0]:

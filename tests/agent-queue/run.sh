@@ -23,6 +23,10 @@ echo idle > $FAKE/status; $Q send $id "one more thing" > $FAKE/o; ok "idle worke
 $Q check $id > $FAKE/o; ok "worker sees the message" 'grep -q "one more thing" $FAKE/o'
 for i in $(seq 20); do $Q report $id done "n$i" >/dev/null & done; wait
 ok "20 writers at once lose nothing" '[ $($Q read | grep -c DONE) = 20 ]'
+# f3a (Ubuntu) has another home folder: ~ and the folder you are in mean the same place there
+echo "$B" > $FAKE/b.md
+for c in "~/x" "$HOME/x"; do AGENT_QUEUE_DIR=$(mktemp -d) $Q start pi-worker --subject h --on f3a.home --cwd "$c" $FAKE/b.md >/dev/null 2>&1 & sleep 1.5; kill $!
+ok "the home folder of the other machine: $c" 'tail -1 $FAKE/run | grep -q "\"/home/else/x\""'; done
 # From the review by Codex, 2026-12-19
 R=other.home/$id                                    # the same task, as a worker on another Mac sees it
 echo working > $FAKE/status; $Q send $id "do not ship" >/dev/null; echo 1 > $FAKE/lose

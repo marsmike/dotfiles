@@ -25,5 +25,5 @@ elif a[0]=="exec" and "agent-queue" in a:
     n=int(open(F+"/lose").read()) if os.path.exists(F+"/lose") else 0
     if n: open(F+"/lose","w").write(str(n-1)); sys.exit(124)
     sys.stdout.write(r.stdout); sys.stderr.write(r.stderr); sys.exit(r.returncode)
-elif a[0]=="exec": sys.exit(0)
+elif a[0]=="exec": print("/home/else" if "$HOME\"" in a[-1] and "printf" in a[-1] else ""); sys.exit(0)
 else: print("{}")
