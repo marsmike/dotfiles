@@ -15,6 +15,8 @@ session (requests typed, last reply, files edited) and pushes. Nothing to do for
 - **Handing off:** push the branch, then `agent-log handoff --title "<title>" [--stream <tag>] < body.md`
   (body: goal, state, done, ruled out, next step with file:line). Every handoff goes here; a
   repo's `_handoff/` is copied in automatically but is not the place to look.
+- **What agents hand each other** is kept here too: `tasks/<host>/` (briefs, reports, outcomes of Herdr workers) and
+  `councils/<host>/` (the same question to several model families, with a summary). `agent-queue` writes both.
 - A digest's `source:` is `host:path` of the raw transcript, which stays on that machine.
   Read it over ssh only when the digest isn't enough.
 

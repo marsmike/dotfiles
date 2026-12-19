@@ -34,6 +34,7 @@ The Homebrew `herdr` multiplexer is a different server. Don't use it.
 | **Subagent** inside your own session | The first choice whenever you need only a conclusion: reading many files, a search, research, a long test run. No brief file, no messages, no cleanup. It is invisible to Mike, shares your plan's quota and ends with you. |
 | **Worker in a tab** (`hc`) | A whole larger piece of work: another model, another Mac, or something Mike may want to watch or steer. One at a time is the norm. |
 | **Workers as panes in one tab** | Two or three workers that Mike wants to see side by side. |
+| **Agent council** | Rare and expensive, only with Mike's yes: which direction should a project take? Every model family answers independently. [references/council.md](references/council.md) |
 | **Hidden `hc` terminal** | Builds, tests, servers. It shows under its parent in the agents list. |
 
 Subagents for reading, one writer per piece of work. A fresh subagent is a useful check on your own work, but
@@ -66,11 +67,15 @@ agent-queue start pi-worker --on mbp16.home --cwd "$worktree" --subject "<topic>
 It stores the task, starts the worker, waits until the worker has really read the brief and checks the
 model on its screen. Leave out `--on` for this Mac. Don't start workers with a bare `hc run`: nothing would track them.
 
-- NOT PICKED UP: a dialog is in the way. Clear it and follow the line it prints. Sending blindly does the work twice.
-- Mike sees every worker: it gets its own tab in the space you work in (on another Mac in the space that is in use
-  there), named after the subject, and the sidebar shows its state and last message. So write the subject for Mike, short
-  and in plain words. `--space <id>` from `herdr-app ls` chooses another space, without the `machine/` prefix.
-  `--hidden` only for something nobody needs to see.
+- An announcement or a slow first screen that swallowed the first line is handled by the tool. NOT PICKED UP means another
+  dialog is in the way. Clear it and follow the line it prints. Sending blindly does the work twice.
+- Mike sees every worker: it gets its own tab, named after the subject, in the space you work in. On another machine
+  workers get a space for themselves, `<project> agents`: made when needed, closed with the last worker, never one of
+  Mike's. The sidebar lists it under its machine with state and last message. So write the subject for Mike, short, in plain
+  words and with the distinguishing word first. `--space <id>` from `herdr-app ls` chooses another space,
+  without the `machine/` prefix. `--hidden` only for something nobody needs to see.
+- **Names:** your own space carries the name of its project or topic, not of a machine or a number (Mike, 19 Dec 2026). If it
+  doesn't when you start coordinating: `agent-queue space "<project or topic>"`.
 - **Panes:** start the first worker as above, take its tab `id` from `herdr-app ls`, and add
   `--tab <id>` to the others. They join as split panes and the focus stays where it is.
   To show a *hidden* worker beside the focused pane: `herdr-app do terminal.keep --terminal <t> --place
@@ -114,6 +119,10 @@ never restart the core or the app.
 
 **After a crash or a new session:** workers go on without you. `agent-queue list` shows what is open, `show <id>` the
 brief, reports and messages, `take <id>` makes it yours. Take only tasks whose controller is gone.
+
+**Files.** What passes between agents is kept in `~/AgentLog`, not in `/tmp` or a repository: `tasks/<host>/` gets brief,
+reports and outcome when you close a task, `councils/<host>/` a council. For sensitive work pass `start --private`:
+then AgentLog gets nothing of it.
 
 ## Mike's terminal
 

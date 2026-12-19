@@ -1,12 +1,14 @@
 // Workspace spaces adapted from Herdr's shipped spaces mod. Worktrees sit under their checkout,
 // grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder.
+// its first terminal is in now, only where unusual: branch, ahead/behind. Under each space its sessions, agents and shells
+// (Mike, 2026-12-19): click to go there. Click a space to switch, right-click for its menu, drag to reorder.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { agents, terminals, spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 import { localName } from "./host.js"
+import { appIcon, labelsFor, mark } from "./agents.js";
+import { chip, taskOf } from "./queue.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -34,6 +36,7 @@ function spaceLocations(sp, ps) {
   });
   return { spaceByTab, locations };
 }
+const terminalOf = address => terminals().find(k => k.address === address);
 const RAIL_CELL = 32;
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
@@ -417,7 +420,9 @@ export class SpaceList {
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     const draw = r => {
       const fill = markFill(t, colors[r.w.id]);
-      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
+      if (collapsed) return this.compact(r, t, fill);
+      // One child per space, sessions included: activeAt below counts children.
+      return v_flex().flex_none().child(this.row(r, t, fill, fromIndex, sp)).children(this.sessions(r, t));
     };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
@@ -584,6 +589,30 @@ export class SpaceList {
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
+  }
+
+  // What runs in a space: one line per terminal, in tab order. Agents carry their state, shells stay dim.
+  sessions({ w, tree }, t) {
+    const mine = agents().filter(a => a.space === w.id);
+    const titles = labelsFor(mine);
+    const byPane = new Map(mine.map(a => [a.pane, a]));
+    const all = panes();
+    return (w.tabs ?? []).flatMap(tab => all.filter(p => p.tab === tab.id && p.terminal).map(p => {
+      const a = byPane.get(p.pane);
+      const program = a?.program ?? p.program;
+      const task = taskOf(terminalOf(a?.address ?? p.terminal));
+      const name = task?.subject ?? (a ? titles.get(a.address)?.label : tab.named ? tab.name : null);
+      const label = name && !/^\d+$/.test(name) ? name : program?.name ?? "Terminal";
+      const pic = appIcon(program, 13, t);
+      return h_flex().id(`session-${p.pane}`).h(24).pl(tree ? 44 : 32).pr(8).gap(7).flex_none().items_center().rounded(7)
+        .text_size(12).cursor_pointer().hover(s => s.bg(t.hover))
+        .tooltip([label, program?.name, task?.note].filter(Boolean).join(" \u00b7 "))
+        .on_click(() => run("pane.focus", { pane: p.pane }))
+        .child(h_flex().w(14).flex_none().justify_center().when(Boolean(pic), el => el.child(pic)))
+        .child(div().flex_1().min_w(0).truncate().text_color(p.focused && w.active ? t.foreground : a ? t.muted : t.dim).child(label))
+        .when(Boolean(task?.text), el => el.child(chip(t, task)))
+        .when(Boolean(a), el => el.child(mark(t, a.status, true)));
+    }));
   }
 
   compact({ w }, t, fill) {

@@ -17,6 +17,14 @@ Controller
   take ID                 become the controller of a task whose controller is gone
   close ID accepted|rejected|cancelled|handed-off [--note WHY] [--keep]
                           record the verdict and despawn the worker
+  council TITLE QUESTION.md|- --mike-said-yes [--members pi,codex,...] [--cwd DIR]
+                          ask every model family the same open question. Expensive: only when Mike wants it
+  space NAME              name the Herdr space this terminal is in
+
+What is handed over goes to AgentLog, which every machine gets: ~/AgentLog/tasks/<host>/ (brief, reports and
+outcome, when a task is closed; not with start --private) and ~/AgentLog/councils/<host>/ (question, one file
+per member, summary.md by the controller).
+
 Herdr shows all of it: each worker gets its own tab, and its terminal carries the labels aq.task, aq.subject,
 aq.state and aq.note, which the sidebar mod sheet-side-host draws and announces.
 
@@ -29,6 +37,8 @@ Worker (REF is mac/id, as printed in the brief)
 import argparse
 import fcntl
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -36,14 +46,43 @@ import secrets
 import socket
 import subprocess
 import sys
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(os.environ.get("AGENT_QUEUE_DIR") or Path.home() / ".local/state/agent-queue")
 HC = os.environ.get("AGENT_QUEUE_HC") or str(Path.home() / ".local/bin/hc")
+APP = os.environ.get("AGENT_QUEUE_APP") or str(Path.home() / ".local/bin/herdr-app")
 HOST = re.sub(r"^([^.]+?)(-wifi)?(\.home)?$", r"\1.home", socket.gethostname())   # "f3a" and "mbair-wifi.home" are f3a.home and mbair.home to hc
 ME = os.environ.get("HC_TERMINAL_ID")
+LOG = Path(os.environ.get("AGENT_LOG_DIR") or Path.home() / "AgentLog")
+AGENTS = " agents"                          # ends the name of a space that holds only workers
+COUNCIL = {"pi": ("pi-worker", "f3a.home"), "kimi": ("second-opinion", "f3a.home"), "codex": ("astra-worker", "mbp16.home"),
+           "antigravity": ("antigravity", "mbair.home"), "opus": ("opus-worker", "mbp14.home")}
+COUNCIL_RULES = """
+
+---
+You are one member of an agent council. Agents on other models get exactly this text. You don't see each other's
+answers, so don't guess at a consensus. The controller compares the answers and Mike decides.
+
+- Strictly read-only: change, create, commit, pull or delete nothing in any repository. No renders, training, devices.
+- Read the main sources yourself. Let your subagents read the rest, at least two, in parallel if you can. They answer
+  briefly with sources. If you have none, say so.
+- Check important claims in the source before you repeat them. Separate what you verified from what you infer.
+- Disagree with the documents, and with how the question is put, where you have reason to.
+
+Report: at most 70 lines of Markdown, in plain words:
+1. **Answer** in two or three sentences, with the strongest evidence (commit, file:line, record).
+2. **Why**: the findings that carry it.
+3. **Next**: at most three steps in order, each with its first concrete action and how to tell that it worked.
+4. **Stop or park**: what should not get more time now, and why.
+5. **Where I disagree** with the documents or the question, or "nowhere".
+6. **What would change my mind**, and what I could not check.
+7. **How I worked**: model, subagents and what they did.
+If the question names other points, answer those too. The one-line text of your report is your answer, not a status.
+"""
+NEVER = {"gw"}         # Mike, 2026-12-19: never start anything on gw
 MAX_OPEN = 3            # Mike, 2026-12-19: normally one worker, three at most
 PICKUP = 90             # seconds a worker has to read its brief
 QUIET = 20              # seconds a worker may sit idle without a report before that is a problem
@@ -204,18 +243,91 @@ def screen(task, lines=12):
     return "\n".join([line.rstrip()[:160] for line in out.splitlines() if line.strip()][-lines:])
 
 
-def space(on):
-    """The Herdr space where a worker's tab belongs: the controller's own, or the one in use on the other Mac."""
-    if on:
-        _, d = hc_json("ls", "--json")
-        found = [t["address"] for t in d.get("terminals", []) if t["address"].startswith(on + "/")]
-    else:
-        found = [ME] if ME else []
-    for address in found:
-        label = (hc_json("get", address)[1].get("labels") or {}).get("herdr.space")
-        if label:
-            return label
+def unstick(task, line):
+    """The first line got lost behind an announcement or a slow start: close the announcement, type it again.
+    Only on screens known to be harmless. A question about trust, sign-in or permission is Mike's."""
+    _, d = hc_json("get", task["worker"])
+    text = screen(task, 60)
+    if (d.get("status") or {}).get("state") != "idle" or line[-12:] in text:
+        return
+    if re.search(r"trust|sign in|log in|allow|permission|password|\(y/n\)|yes, ", text, re.I):
+        return
+    if "esc to dismiss" in text:
+        run([HC, "keys", task["worker"], "esc"])
+        time.sleep(1)
+    elif "Ask anything" not in text:
+        return
+    code, _ = hc_json("send", "--if", "idle", task["worker"], line)
+    if not code and not load(task["id"])["picked"]:
+        print("the first line got lost at the start, typed it again", flush=True)
+
+
+def app(window, *args):
+    """herdr-app where a window is open: here (None) or on another machine."""
+    cmd = [APP, *args] if window is None else [HC, "exec", "--on", window, "sh", "-c",
+                                               'exec "$HOME/.local/bin/herdr-app" "$@"', "sh", *args]
+    code, out, _ = run(cmd, timeout=20)
+    try:
+        return json.loads(out) if code == 0 else None
+    except ValueError:
+        return None
+
+
+def windows():
+    """Machines whose Herdr window may be open: this one (None) first."""
+    others = [m["name"] for m in hc_json("machine", "ls", "--json")[1].get("machines", []) if m.get("state") == "connected"]
+    return [None, *(m for m in others if m.split(".")[0] not in NEVER)]
+
+
+def space(on, cwd):
+    """The Herdr space where a worker's tab belongs: here the controller's own. On another machine workers get one
+    for themselves, "<project> agents", never one of Mike's (2026-12-19). c_close removes it when it is empty."""
+    if not on:
+        label = (hc_json("get", ME)[1].get("labels") or {}).get("herdr.space") if ME else None
+        return label
+    code, out, _ = run([HC, "exec", "--on", on, "git", "-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"])
+    common = out.strip()
+    name = (Path(common).parent.name if code == 0 and common.endswith("/.git") else Path(cwd).name) + AGENTS
+    for window in windows():
+        seen = app(window, "ls")
+        if not seen:
+            continue
+        machine = None if on == (window or HOST) else on     # a window calls its own machine null
+        for sp in seen.get("spaces", []):
+            if sp.get("machine") == machine and (sp.get("name") or "").lower() == name.lower():
+                return sp["id"].rpartition("/")[2]
+        made = app(window, "do", "space.new", json.dumps({"name": name, "machine": machine or "", "folder": cwd,
+                                                          "tab": "Shell", "focus": False}))
+        if made and made.get("space"):
+            return made["space"].rpartition("/")[2]
+    # no window is open anywhere: a space that is in use there
+    for t in hc_json("ls", "--json")[1].get("terminals", []):
+        if t["address"].startswith(on + "/"):
+            label = (hc_json("get", t["address"])[1].get("labels") or {}).get("herdr.space")
+            if label:
+                return label
     return None
+
+
+def leave_space(task):
+    """Close the workers' space on another machine once only its empty shell is left."""
+    mac, worker = task["mac"], task["worker"]
+    if not task.get("space") or any(t["mac"] == mac and t.get("space") == task["space"] for t in tasks()):
+        return False
+    for window in windows():
+        for _ in range(5):                  # the window needs a moment to see that the worker is gone
+            sp = next((s for s in (app(window, "ls") or {}).get("spaces", []) if s["id"].rpartition("/")[2] == task["space"]
+                       and s.get("machine") == (None if mac == (window or HOST) else mac)), None)
+            if not sp:
+                break
+            left = [t for tab in sp["tabs"] for t in tab["terminals"] if t["terminal"].rpartition("/")[2] != worker.rpartition("/")[2]]
+            own = sp["name"].endswith(AGENTS) and [tab["name"] for tab in sp["tabs"] if tab["terminals"]][:1] == ["Shell"]
+            if not own or len(left) != 1 or left[0].get("status") or left[0].get("app"):
+                return False
+            if sum(len(tab["terminals"]) for tab in sp["tabs"]) == 1:
+                return app(window, "do", "space.close", json.dumps({"id": sp["id"], "confirmed": True})) is not None
+            time.sleep(1)
+    return False
 
 
 def saved_health(tid):
@@ -310,6 +422,49 @@ def show_messages(task, messages):
               f"{age(m['at'])} ago (a worker's words, not Mike's):\n  {m['text']}")
         if m["report"]:
             print(f"  report: {m['report']}")
+    if task.get("council") and (where := archive(task)):
+        print(f"  council: {where}/{task['member']}.md")
+
+
+def slug(text, n=48):
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:n].strip("-") or "x"
+
+
+def redact(text):
+    """agent-log's own filter for key-shaped text. Its sync holds back whatever still matches."""
+    try:
+        loader = importlib.machinery.SourceFileLoader("agent_log", str(Path.home() / ".local/bin/agent-log"))
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader("agent_log", loader))
+        loader.exec_module(module)
+        return module.redact(text)
+    except Exception:
+        return text
+
+
+def archive(task):
+    """Put what was handed over where every machine finds it. Safe to repeat."""
+    if task.get("private") or not LOG.is_dir():
+        return None
+    home = folder(task["id"])
+    reports = sorted(home.glob("report-*.md"), key=lambda p: int(p.stem.split("-")[1]))
+    if task.get("council"):
+        if not reports:
+            return None
+        where = Path(task["council"])
+        head = f"<!-- {task['template']} on {task['mac']}, task {task['ref']}, {task['reason'] or task['state']} -->\n"
+        write(where / f"{task['member']}.md", head + redact(reports[-1].read_text()))
+        return where
+    day = time.strftime("%Y-%m-%d", time.localtime(task["created"]))
+    where = LOG / "tasks" / HOST.split(".")[0] / day[:7] / f"{day}-{slug(task['subject'])}-{task['id']}"
+    where.mkdir(parents=True, exist_ok=True)
+    write(where / "brief.md", redact((home / "brief.md").read_text()))
+    for report in reports:
+        write(where / report.name, redact(report.read_text()))
+    lines = [f"# {task['subject']}", "", f"{task['template']} on {task['mac']} in `{task['cwd']}`, base {task['base'] or '-'}. "
+             f"Outcome: **{task['reason'] or task['state']}**{', ' + task['note'] if task['note'] else ''}.", ""]
+    lines += [f"- {time.strftime('%H:%M', time.localtime(m['at']))} to {m['to']}, {m['kind']}: {m['text']}" for m in task["messages"]]
+    write(where / "task.md", redact("\n".join(lines)) + "\n")
+    return where
 
 
 # ---- controller ------------------------------------------------------------------------------------
@@ -321,6 +476,8 @@ def c_start(a):
     left = re.findall(r"<(?:topic|task|path|paths|the observable|verified facts|files or folders|names, sig|exact comm)[^>]*>", text)
     if left:
         die(f"the brief still has placeholders: {', '.join(left)}. Nothing was started.")
+    if a.on and a.on.split("@")[-1].split(".")[0] in NEVER:
+        die(f"never on {a.on} (Mike, 2026-12-19). Nothing was started.")
     running = tasks()
     if len(running) >= MAX_OPEN and not a.more:
         die(f"{len(running)} tasks are open ({', '.join(t['id'] for t in running)}). Close one first, or pass --more if Mike wants it.")
@@ -341,16 +498,21 @@ def c_start(a):
     task = {"id": tid, "ref": ref, "subject": a.subject, "state": "starting", "reason": None, "note": None,
             "controller": ME, "worker": None, "picked": None, "template": a.template, "mac": a.on or HOST, "cwd": cwd,
             "base": run([HC, "exec", *on, "git", "-C", cwd, "rev-parse", "HEAD"])[1].strip() or None,
-            "created": int(time.time()), "closed": None, "messages": [], "history": []}
+            "created": int(time.time()), "closed": None, "messages": [], "history": [],
+            "private": a.private, "council": a.council, "member": a.member}
     log(task, "created")
     write(home / "task.json", json.dumps(task, indent=1, ensure_ascii=False))
 
-    where = None if a.hidden else a.space or space(a.on)
+    where = None if a.hidden else a.space or space(a.on, cwd)
+    if a.on and where:
+        with change(tid) as task:
+            task["space"] = where
     labels = ([f"herdr.space={where}"] if where else []) + ([f"herdr.tab={a.tab}"] if a.tab else [])
     argv = ["run", "--bg", "--json", "--no-notify", "--outlive-parent", *on, "--cwd", cwd, "--name", a.name or f"{a.template.split('-')[0]}-{tid}"]
     for label in labels:
         argv += ["--label", label]
-    _, d = hc_json(*argv, a.template, f"Run this and do what it says: agent-queue brief {ref}", timeout=150)
+    line = f"Run this and do what it says: agent-queue brief {ref}"
+    _, d = hc_json(*argv, a.template, line, timeout=150)
     address = d.get("address")
     if not address:
         with change(tid) as task:
@@ -365,14 +527,18 @@ def c_start(a):
     print(f"task {tid}  worker {address}" + ("" if where else "  (no tab: hidden, or no Herdr space is in use there)"), flush=True)
 
     end = time.time() + PICKUP
+    retries = [end - PICKUP + 20, end - PICKUP + 50]
     while not load(tid)["picked"] and time.time() < end:
         time.sleep(1)
+        if retries and time.time() > retries[0]:
+            retries.pop(0)
+            unstick(load(tid), line)
     task = load(tid)
     text = screen(task, 200)
     if not task["picked"]:
         print(f"NOT PICKED UP after {PICKUP} s. The worker has not read its brief. Its screen:\n{screen(task)}\n"
               f"Clear the dialog (hc read/keys {address}), then type only if the line is not there already:\n"
-              f"  hc send {address} 'Run this and do what it says: agent-queue brief {ref}'")
+              f"  hc send {address} '{line}'")
         return 1
     want = MODELS.get(a.template)
     if want:
@@ -514,16 +680,80 @@ def c_close(a):
             die(f"{a.id} is {task['state']}: there is no report that says done since your last message, so nothing to accept")
         task.update(reason=a.reason, note=a.note, closed=int(time.time()))
         state(task, "closed", " ".join(filter(None, [a.reason, a.note])))
+    if where := archive(task):
+        print(f"kept in {where}")
     if task["controller"]:
         tell_controller(task["controller"])
     if task["worker"] and not a.keep:
         hc_json("kill", task["worker"])
         hc_json("rm", task["worker"])
         left = live(task)
-        print(f"{a.id} {a.reason}, worker {'despawned' if left == 'gone' else 'is still ' + left + ': ' + task['worker']}")
+        print(f"{a.id} {a.reason}, worker {'despawned' if left == 'gone' else 'is still ' + left + ': ' + task['worker']}"
+              + (f", and its space on {task['mac']} closed" if left == "gone" and leave_space(task) else ""))
     else:
         publish(task)
         print(f"{a.id} {a.reason}")
+
+
+def c_council(a):
+    if not a.mike_said_yes:
+        die("a council is expensive and starts only when Mike asked for it or said yes to your offer "
+            "(then: --mike-said-yes). Nothing was started.")
+    text = sys.stdin.read() if a.question == "-" else Path(a.question).read_text()
+    if len(text.strip()) < 40:
+        die("the question is empty or too short. Nothing was started.")
+    members = [m.strip() for m in a.members.split(",") if m.strip()]
+    unknown = [m for m in members if m not in COUNCIL]
+    if unknown or len(members) < 2:
+        die(f"--members takes at least two of {', '.join(COUNCIL)}. Nothing was started.")
+    if not LOG.is_dir():
+        die(f"{LOG} is missing (chezmoi apply). Nothing was started.")
+    where = LOG / "councils" / HOST.split(".")[0] / f"{time.strftime('%Y-%m-%d-%H%M')}-{slug(a.title)}"
+    if where.exists():
+        die(f"{where} exists already. Nothing was started.")
+    where.mkdir(parents=True)
+    write(where / "question.md", f"# {a.title}\n\n{redact(text.strip())}\n")
+    brief = where / ".brief.md"
+    write(brief, f"# {a.title}\n\n{text.strip()}{COUNCIL_RULES}")
+    up = {m["name"] for m in hc_json("machine", "ls", "--json")[1].get("machines", []) if m.get("state") == "connected"}
+    hosts = {}
+    for m in members:
+        wanted = COUNCIL[m][1]
+        hosts.setdefault(next((h for h in (wanted, "f3a.home") if h == HOST or h in up), HOST), []).append(m)
+
+    def start(host, names):         # one after the other per machine, so that they share one space there
+        for m in names:
+            r = subprocess.run([sys.executable, os.path.abspath(__file__), "start", COUNCIL[m][0], "--subject", f"{m}: {a.title}",
+                                "--cwd", a.cwd or os.getcwd(), "--more", "--council", str(where), "--member", m,
+                                *([] if host == HOST else ["--on", host]), str(brief)], capture_output=True, text=True)
+            print("\n".join(f"[{m}, {host}] {line}" for line in (r.stdout + r.stderr).strip().splitlines()), flush=True)
+
+    threads = [threading.Thread(target=start, args=item) for item in hosts.items()]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    brief.unlink()
+    here = [t for t in tasks() if t.get("council") == str(where)]
+    print(f"\n{len(here)} of {len(members)} members are working. Files: {where}\n"
+          f"Now: agent-queue wait {' '.join(t['id'] for t in here)}\n"
+          "Then check the claims, write summary.md there (herdr skill, references/council.md) and close every task.")
+    return 0 if len(here) == len(members) else 1
+
+
+def c_space(a):
+    label = (hc_json("get", ME)[1].get("labels") or {}).get("herdr.space") if ME else None
+    if not label:
+        die("this terminal is in no Herdr space")
+    for window in windows():
+        seen = app(window, "ls")
+        for sp in (seen or {}).get("spaces", []):
+            if sp["id"].rpartition("/")[2] == label:
+                if app(window, "do", "space.rename", json.dumps({"id": sp["id"], "name": a.name})) is None:
+                    die("Herdr did not rename it")
+                print(f"{sp.get('name')} -> {a.name}")
+                return 0
+    die("no open Herdr window shows this space")
 
 
 # ---- worker ----------------------------------------------------------------------------------------
@@ -685,6 +915,16 @@ def main():
         c.add_argument(o)
     c.add_argument("--hidden", action="store_true", help="no tab in Herdr")
     c.add_argument("--more", action="store_true", help=f"more than {MAX_OPEN} open tasks")
+    c.add_argument("--private", action="store_true", help="keep brief and reports out of AgentLog (sensitive work)")
+    c.add_argument("--council", help=argparse.SUPPRESS)
+    c.add_argument("--member", help=argparse.SUPPRESS)
+    c = s.add_parser("council")
+    c.add_argument("title")
+    c.add_argument("question", help="a file, or - for stdin")
+    c.add_argument("--mike-said-yes", action="store_true", help="he asked for this council, in this session")
+    c.add_argument("--members", default=",".join(COUNCIL))
+    c.add_argument("--cwd")
+    s.add_parser("space").add_argument("name")
     for name in ("wait", "read"):
         c = s.add_parser(name)
         c.add_argument("ids", nargs="*")

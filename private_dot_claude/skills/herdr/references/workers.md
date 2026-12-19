@@ -21,7 +21,8 @@ part undone and report it. Never substitute another model for a pinned one.
 **Machines:** prefer `f3a.home` (Ubuntu 26.04, 24 threads, 128 GB, always on) for code, tests, data and
 documents. Then `mbp16.home`, and `mbair.home` for lighter work. Sound, plugin, macOS and NAS work (`/Volumes`)
 runs on Macs only. Work that needs this machine's devices or uncommitted files stays here.
-`gw` gets no workers: use `hc exec --on gw` for network checks, and ask Mike before changing anything there.
+Never start a worker, agent or other program on `gw` (Mike, 19 Dec 2026), `agent-queue` refuses it. Single network
+checks with `hc exec --on gw` are fine. Ask Mike before changing anything there.
 Normally one worker at a time, three at most across all machines and tasks. More only when Mike asks.
 
 **Long runs:** `caffeine on` keeps a Mac awake, `caffeine off` ends it, `caffeine status` tells. `f3a.home` never sleeps,
@@ -38,7 +39,7 @@ through chezmoi for Pi, Codex and Antigravity.
 |---|---|
 | Claude Code | `scout` on Haiku, `researcher`, and others it lists |
 | Codex | `scout`, `tester` on GPT-6 Luna |
-| Antigravity | `scout`, `tester` on the `flash` tier. Mike wants Gemini Helium, but agy 1.6.1 takes only tiers there and `flash` is still Hydrogen (checked 19 Dec 2026). A model name in the file makes the agent disappear. |
+| Antigravity | `scout`, `tester` on the `flash` tier. Mike wants Gemini Helium. Helium works as a main model (`agy --model gemini-helium-high`), but for subagents agy 1.6.1 takes only tiers, and `flash` still runs Hydrogen according to its own records (19 Dec 2026). A model name in the file makes the agent disappear. |
 | Pi | `scout`, `tester` on the same pinned DeepSeek. So sensitive work stays on the permitted route. |
 | OpenCode | `explore`, `general` on DeepSeek, which saves Kimi tokens |
 

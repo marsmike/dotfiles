@@ -15,7 +15,8 @@ elif a[0]=="send":
     if st not in ("idle","done") or ("--if" in a and st!="idle"): print(json.dumps({"error":{"kind":"status_mismatch"}})); sys.exit(10)
     open(F+"/typed","a").write(" ".join(a[1:])+"\n"); print("{}")
 elif a[0]=="run": open(F+"/run","a").write(json.dumps(a)+"\n"); print(json.dumps({"address":"t900"}))
-elif a[0]=="read": print("footer deepseek-v4.1-flash:1214-cloud")
+elif a[0]=="read": print(open(F+"/screen").read() if os.path.exists(F+"/screen") else "footer deepseek-v4.1-flash:1214-cloud")
+elif a[0]=="keys": open(F+"/keys","a").write(" ".join(a[2:])+"\n"); print("{}")
 elif a[0]=="kill": open(F+"/status","w").write("gone"); print("{}")
 elif a[0]=="exec" and "agent-queue" in a:
     # another Mac: run the command here, and drop as many answers as $FAKE/lose says

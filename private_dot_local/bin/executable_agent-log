@@ -47,7 +47,7 @@ VAULT = HOME / "Documents" / "TheVoid"
 CACHE = HOME / ".cache" / "agent-log"
 STATE_FILE = CACHE / "state.json"
 STATUS_FILE = CACHE / "status.json"
-HOST = os.environ.get("AGENT_LOG_HOST") or socket.gethostname().split(".")[0].lower()
+HOST = os.environ.get("AGENT_LOG_HOST") or re.sub(r"-wifi$", "", socket.gethostname().split(".")[0].lower())   # a Mac on Wi-Fi is the same Mac
 AGENTS = ("claude", "codex", "gemini", "agy", "opencode", "pi")
 
 REQ_MAX = 1500      # characters kept per request
@@ -1013,7 +1013,7 @@ def sync(quiet=False, collect_first=True, pull_vault=False) -> int:
             st = collect()
             status.update({k: st[k] for k in ("written", "unchanged", "empty", "by_agent", "imported_handoffs")})
             status["errors"] = st["errors"][:20]
-        own = [d + "/" + HOST for d in ("sessions", "handoffs", "worklog") if (REPO / d / HOST).exists()]
+        own = [d + "/" + HOST for d in ("sessions", "handoffs", "worklog", "tasks", "councils") if (REPO / d / HOST).exists()]
         if own:
             git("add", "-A", "--", *own)
         held = held_back()

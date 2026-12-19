@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+# fake herdr-app with a window: a space for workers on f3a.home, one of Mike's there, the controller's own
+import json,os,sys
+F=os.environ["FAKE"]; a=sys.argv[1:]
+def tab(name,n,status=None): return {"name":name,"terminals":[{"terminal":f"f3a.home/t{n}","status":status,"app":"pi" if status else None}]}
+if a==["ls"]:
+    busy=[tab("other",8,"working")] if os.path.exists(F+"/space-state") else []
+    print(json.dumps({"spaces":[{"id":"f3a.home/sp7","name":"Known agents","machine":"f3a.home","tabs":[tab("Shell",7)]+busy},
+        {"id":"f3a.home/sp6","name":"fresh","machine":"f3a.home","tabs":[]},{"id":"mac/sp1","name":"Mine","machine":"mac","tabs":[]}]}))
+elif a[:2]==["do","space.new"]: open(F+"/space","w").write(a[2]); print(json.dumps({"space":"f3a.home/sp8"}))
+elif a[:2]==["do","space.rename"]: print("{}")
+elif a[:2]==["do","space.close"]: open(F+"/closed","w").write(a[2]); print("{}")
