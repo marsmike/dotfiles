@@ -1,6 +1,6 @@
 ---
 name: herdr
-description: Split work across coding agents and run them in Herdr terminals, tabs and panes, here or on another Mac. Use when a task has independent parts, when a result needs another model's review or opinion, when delegating to Pi, Codex, Antigravity, OpenCode or Claude workers, when you received a brief from another agent, and for anything with hc, herdr-app, remote Macs or a terminal Mike wants to see or type into.
+description: Split work across coding agents and run them in Herdr terminals, tabs and panes, here, on another Mac or on the Ubuntu machine f3a. Use when a task has independent parts, when a result needs another model's review or opinion, when delegating to Pi, Codex, Antigravity, OpenCode or Claude workers, when you received a brief from another agent, and for anything with hc, herdr-app, remote Macs or a terminal Mike wants to see or type into.
 ---
 
 # Herdr
@@ -56,8 +56,8 @@ Read [references/brief.md](references/brief.md) before the first brief of a task
 
 ### 4. Launch
 
-Before a long task or the first worker on another Mac: `ready-check mbp16 mbair --repo <name>` (seconds, no
-tokens; without names it checks this Mac). `--fix` repairs what is safe. Don't start on a Mac that is NOT READY.
+Before a long task or the first worker on another machine: `ready-check f3a mbp16 --repo <name>` (seconds, no
+tokens; without names it checks this machine). `--fix` repairs what is safe. Don't start on one that is NOT READY.
 
 ```sh
 agent-queue start pi-worker --on mbp16.home --cwd "$worktree" --subject "<topic> | <task>" brief.md

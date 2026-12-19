@@ -20,7 +20,7 @@ AI Software Enabler and Betriebsrat at BSH. Email `muemike@gmail.com`, calendar
 | `mbp14.home` | MacBook Pro 14, M5 Max. **Master sound production machine**: every audio plugin is installed here |
 | `mbp16.home` | MacBook Pro 16. Secondary production machine, should have every plugin too; mainly DJing with Traktor |
 | `mbair.home` | MacBook Air |
-| `f3a.home` | Linux box. **No audio plugins** |
+| `f3a.home` | Ubuntu 26.04, 24 threads, 128 GB RAM, **always on** (Mike, 19 Dec 2026): first choice for workers with code, tests, data and documents. Also runs Docker services. No `/Volumes` NAS mounts, no Nextcloud. **No audio plugins** |
 
 **Sound work runs on the Macs only, never on the F3A.** Rendering or generating sound with
 VST3/AU plugins from Python needs macOS and the installed plugins. The host is pedalboard in
@@ -34,8 +34,8 @@ daily (coding agents, via `~/Developer/setup/tools/coding-agents.sh`), `agent-lo
 (sessions into `~/AgentLog`; on the F3A it also fast-forwards its git-only TheVoid clone), plus, on the Macs, `packages-update` 4x daily
 (brew formulae, uv tools, bun globals; casks stay manual), nas-mount and ssh-keychain. LaunchAgents on macOS, systemd user timers on the F3A.
 `bgstatus` shows them, `bgstatus --all` for every machine, `bgstatus log <job>` for output.
-`ready-check --all` tells whether the three Macs are ready for a long task, `--fix` repairs the safe part,
-`caffeine on|off|status` keeps a Mac awake.
+`ready-check --all` tells whether the three Macs and the F3A are ready for a long task, `--fix` repairs the safe part,
+`caffeine on|off|status` keeps a machine awake. `herdr-ui save` makes this machine's Herdr look the one for all.
 Install coding agents only through that setup script, never with brew or npm.
 
 ## The Companion owl

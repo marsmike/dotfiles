@@ -3,7 +3,8 @@
 # The app has no remote control: started with CAActivateAtLaunch it is active until it
 # exits. macOS's own list of sleep blockers is the proof. Caffeine renews its entry every
 # few seconds with a short gap, so look for a while before calling it off.
-# Another Mac: hc exec --on mbp16.home 'caffeine on'
+# Ubuntu (f3a) has no such app: there "on" means that systemd can't put it to sleep.
+# Another machine: hc exec --on mbp16.home 'caffeine on'
 
 usage() { echo "usage: caffeine on|off|status" >&2; exit 2; }
 running() { pgrep -x Caffeine >/dev/null; }
@@ -26,6 +27,17 @@ stop() {
 }
 
 [ $# -eq 1 ] || usage
+if [ "$(uname)" != Darwin ]; then
+    T="sleep.target suspend.target hibernate.target hybrid-sleep.target"
+    case $1 in
+    on) sudo -n systemctl -q mask $T || exit 1 ;;
+    off) sudo -n systemctl -q unmask $T || exit 1 ;;
+    status) ;;
+    *) usage ;;
+    esac
+    if [ "$(systemctl is-enabled sleep.target)" = masked ]; then echo on; else echo off; fi
+    exit
+fi
 case $1 in
 on)
     if ! active; then

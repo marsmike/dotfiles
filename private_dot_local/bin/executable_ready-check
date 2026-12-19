@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""ready-check: is this Mac ready for a long task?
+"""ready-check: is this machine ready for a long task?
 
-  ready-check                this Mac
-  ready-check mbp16 mbair    these Macs, through hc
-  ready-check --all          the three Macs
+  ready-check                this machine
+  ready-check mbp16 f3a      these machines, through hc
+  ready-check --all          the three Macs and f3a (Ubuntu)
   --fix                      repair what is safe to repair, then check again: dotfiles-pull,
                              dev-sync, stale updates, caffeine on, start Ollama
-  --repo NAME                also compare ~/Developer/NAME with GitHub and between the Macs
+  --repo NAME                also compare ~/Developer/NAME with GitHub and between the machines
                              (default: the repo you are in)
   --json                     for programs
 
@@ -33,7 +33,8 @@ HOME = Path.home()
 BIN = HOME / ".local/bin"
 DEV = HOME / "Developer"
 SRC = HOME / ".local/share/chezmoi"
-MACS = ["mbp14", "mbp16", "mbair"]
+HOSTS = ["mbp14", "mbp16", "mbair", "f3a"]
+MAC = sys.platform == "darwin"
 MODEL = "deepseek-v4.1-flash:1214-cloud"
 OK, WARN, FAIL = "ok", "warn", "fail"
 
@@ -63,7 +64,7 @@ def jobs():
     loader = importlib.machinery.SourceFileLoader("bgstatus", str(BIN / "bgstatus"))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader("bgstatus", loader))
     loader.exec_module(module)
-    return {j["name"]: j for j in module.mac_jobs()}
+    return {j["name"]: j for j in (module.mac_jobs if MAC else module.linux_jobs)()}
 
 
 def job(found, name, max_hours):
@@ -184,8 +185,9 @@ def nas():
 
 
 def workers():
-    """Open agent-queue tasks of this Mac, and whether something looks after them."""
-    if run("launchctl", "print", f"gui/{os.getuid()}/de.objektarium.agent-queue")[0]:
+    """Open agent-queue tasks of this machine, and whether something looks after them."""
+    if run(*(("launchctl", "print", f"gui/{os.getuid()}/de.objektarium.agent-queue") if MAC
+             else ("systemctl", "--user", "is-active", "agent-queue.timer")))[0]:
         return FAIL, "the agent-queue health check is not loaded (chezmoi apply)"
     code, out, err = run(BIN / "agent-queue", "health", timeout=90)
     if code == 0:
@@ -219,7 +221,6 @@ def check(repo_name):
         work = {
             "dotfiles": pool.submit(dotfiles),
             "dev-sync": pool.submit(job, found, "dev-sync", 2.5),
-            "packages": pool.submit(job, found, "packages-update", 13),
             "updates": pool.submit(job, found, "agents-update", 26),
             "agents": pool.submit(agents),
             "sign-ins": pool.submit(signins),
@@ -227,9 +228,11 @@ def check(repo_name):
             "awake": pool.submit(awake),
             "power": pool.submit(power),
             "disk": pool.submit(disk),
-            "nas": pool.submit(nas),
             "workers": pool.submit(workers),
         }
+        if MAC:     # Ubuntu updates its packages itself and has no NAS mounts
+            work["packages"] = pool.submit(job, found, "packages-update", 13)
+            work["nas"] = pool.submit(nas)
         if repo_name:
             work["repo"] = pool.submit(repo, repo_name)
         rows, extra = [], {}
@@ -254,12 +257,16 @@ FIXES = {
     "updates": ["job", "agents-update"],
     "awake": [BIN / "caffeine", "on"],
     # `hc exec` ends everything that carries its HC_SCOPE, and open passes it on.
-    "ollama": ["env", "-u", "HC_SCOPE", "open", "-gj", "-a", "Ollama", "--args", "hidden"],
+    "ollama": ["env", "-u", "HC_SCOPE", "open", "-gj", "-a", "Ollama", "--args", "hidden"] if MAC
+              else ["sudo", "-n", "systemctl", "start", "ollama"],
 }
 
 
 def run_job(name, limit=900):
     """Run the background job itself, so that its log and result show the new run."""
+    if not MAC:
+        run("systemctl", "--user", "start", f"{name}.service", timeout=limit)     # returns when it is done
+        return
     target = f"gui/{os.getuid()}/de.objektarium.{name}"
     run("launchctl", "kickstart", target)
     end = time.time() + limit
@@ -317,11 +324,11 @@ def remote(host, repo_name, do_fix):
 
 def here():
     name = socket.gethostname().split(".")[0]
-    return next((m for m in MACS if name == m or name.startswith(m + "-")), name)
+    return next((m for m in HOSTS if name == m or name.startswith(m + "-")), name)
 
 
 def compare(results):
-    """Differences between the Macs that would make workers behave differently."""
+    """Differences between the machines that would make workers behave differently."""
     rows = []
     for agent in sorted({a for r in results.values() for a in r["versions"]}):
         seen = {h: r["versions"][agent] for h, r in results.items() if agent in r["versions"]}
@@ -348,10 +355,8 @@ def main():
     p.add_argument("--fix", action="store_true")
     p.add_argument("--repo")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--local", action="store_true", help=argparse.SUPPRESS)  # one Mac's part of a larger check
+    p.add_argument("--local", action="store_true", help=argparse.SUPPRESS)  # one machine's part of a larger check
     a = p.parse_args()
-    if sys.platform != "darwin":
-        sys.exit("ready-check: Macs only")
     if a.repo and not re.fullmatch(r"[A-Za-z0-9._-]+", a.repo):
         p.error("--repo takes the folder name of a repo in ~/Developer")
     name = a.repo or (None if a.local else current_repo())
@@ -365,7 +370,7 @@ def main():
         return 0
 
     me = here()
-    hosts = list(dict.fromkeys(h[:-5] if h.endswith(".home") else h for h in a.hosts)) or (MACS if a.all else [me])
+    hosts = list(dict.fromkeys(h[:-5] if h.endswith(".home") else h for h in a.hosts)) or (HOSTS if a.all else [me])
     with ThreadPoolExecutor(len(hosts)) as pool:
         work = {h: pool.submit(local) if h == me else pool.submit(remote, h, name, a.fix) for h in hosts}
         results = {h: f.result() for h, f in work.items()}
@@ -388,7 +393,7 @@ def main():
 
     for h, result in results.items():
         show(h, result["rows"])
-    show("plans and Macs compared" if len(hosts) > 1 else "plans", shared)
+    show("plans and machines compared" if len(hosts) > 1 else "plans", shared)
     warnings, failures = levels.count(WARN), levels.count(FAIL)
     print(f"\n{'READY' if ready else 'NOT READY'}: {failures} to fix, {warnings} warning(s)"
           + ("" if ready or a.fix else ". Try: ready-check --fix " + " ".join(a.hosts or (["--all"] if a.all else []))).rstrip())

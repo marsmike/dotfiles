@@ -1,0 +1,9 @@
+[Unit]
+Description=Health check of the open agent-queue tasks (schedule)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target

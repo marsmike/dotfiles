@@ -18,11 +18,13 @@ Neon, Neon or Opus checks Astra. Fable (`ccf`) has no worker role. `hc templates
 A launcher gives no permission. If the required provider, release or account is missing, leave that
 part undone and report it. Never substitute another model for a pinned one.
 
-**Machines:** prefer the other Macs, `mbp16.home` first, `mbair.home` for lighter work. Work that needs
-this Mac's plugins, devices or uncommitted files stays here. Sound and plugin work runs on Macs only.
-Normally one worker at a time, three at most across all Macs and tasks. More only when Mike asks.
+**Machines:** prefer `f3a.home` (Ubuntu 26.04, 24 threads, 128 GB, always on) for code, tests, data and
+documents. Then `mbp16.home`, and `mbair.home` for lighter work. Sound, plugin, macOS and NAS work (`/Volumes`)
+runs on Macs only. Work that needs this machine's devices or uncommitted files stays here.
+Normally one worker at a time, three at most across all machines and tasks. More only when Mike asks.
 
-**Long runs:** `caffeine on` keeps a Mac awake, `caffeine off` ends it, `caffeine status` tells. For another Mac:
+**Long runs:** `caffeine on` keeps a Mac awake, `caffeine off` ends it, `caffeine status` tells. `f3a.home` never sleeps,
+leave it on there. For another Mac:
 `hc exec --on <machine> 'caffeine on'`. Switch it off afterwards only if it was off before.
 
 ## Subagents

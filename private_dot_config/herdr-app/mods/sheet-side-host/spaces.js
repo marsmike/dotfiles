@@ -15,8 +15,8 @@ export function place(s, ps) {
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 
-// Machine groups, top to bottom, the same on every Mac (Mike, 2026-12-19). Others follow by name.
-const MACHINE_ORDER = ["mbair.home", "mbp14.home", "mbp16.home"];
+// Machine groups, top to bottom, the same on every machine (Mike, 2026-12-19). Others follow by name.
+const MACHINE_ORDER = ["mbair.home", "mbp14.home", "mbp16.home", "f3a.home", "picard.home"];
 
 function spaceLocations(sp, ps) {
   const spaceByTab = new Map();

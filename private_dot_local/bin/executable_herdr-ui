@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""herdr-ui: one Herdr interface for every machine, through the dotfiles.
+
+  herdr-ui status    how this machine differs from the shared look
+  herdr-ui save      make this machine's look the shared one, commit and push.
+                     The others take it over within the hour (dotfiles-pull).
+
+Shared: settings, layout "mine", the own mod sheet-side-host, the agent launchers.
+Not shared: zoom (depends on the screen), keys (Herdr's own defaults, they differ between
+macOS and Linux), open spaces and tabs (they live on the machines).
+"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+SRC = Path.home() / ".local/share/chezmoi"
+APP = Path.home() / ".config/herdr-app"
+SHARED = SRC / ".herdr-ui.json"
+LOCAL = {"zoom", "core", "wsl", "worktrees", "updates"}      # belongs to one machine
+FILES = ["layouts/mine.json", "programs.json", "mods/sheet-side-host"]
+
+
+def run(*cmd, check=True):
+    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if check and r.returncode:
+        sys.exit(f"herdr-ui: {' '.join(map(str, cmd))}: {(r.stderr or r.stdout).strip()}")
+    return r.stdout.rstrip("\n")
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in ("status", "save"):
+        sys.exit(__doc__.strip())
+    if sys.argv[1] == "save":       # compare with the newest shared look, not with an old copy
+        if run("git", "-C", SRC, "status", "--porcelain"):
+            sys.exit("herdr-ui: the dotfiles have uncommitted edits, nothing saved")
+        run("git", "-C", SRC, "pull", "-q", "--ff-only")
+    here = {k: v for k, v in json.loads((APP / "settings.json").read_text()).items() if k not in LOCAL}
+    shared = json.loads(SHARED.read_text())
+    changed = [f"{k}: here {json.dumps(here.get(k))}, shared {json.dumps(shared.get(k))}"
+               for k in sorted(here.keys() | shared.keys()) if here.get(k) != shared.get(k)]
+    paths = [APP / f for f in FILES]
+    drift = run("chezmoi", "status", *paths)
+    layout = json.loads((APP / "shared.json").read_text()).get("layout") if (APP / "shared.json").exists() else "mine"
+    print("\n".join(changed + drift.splitlines()) or "same as the shared look")
+    if layout != "mine":
+        print(f'note: the window shows the layout "{layout}", the shared one is "mine" (herdr-app do layout.switch mine)')
+    if sys.argv[1] == "status" or not (changed or drift):
+        return
+    if changed:
+        SHARED.write_text(json.dumps(here, indent=2) + "\n")
+    if drift:
+        run("chezmoi", "re-add", *paths)
+    run("git", "-C", SRC, "add", "--", SHARED, SRC / "private_dot_config/herdr-app")
+    if run("git", "-C", SRC, "status", "--porcelain"):
+        run("git", "-C", SRC, "commit", "-q", "-m", "herdr: take over the interface of " + run("hostname"))
+        run("git", "-C", SRC, "push", "-q")
+        print("saved and pushed")
+
+
+main()

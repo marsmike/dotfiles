@@ -42,7 +42,7 @@ from pathlib import Path
 
 ROOT = Path(os.environ.get("AGENT_QUEUE_DIR") or Path.home() / ".local/state/agent-queue")
 HC = os.environ.get("AGENT_QUEUE_HC") or str(Path.home() / ".local/bin/hc")
-HOST = socket.gethostname().replace("-wifi.", ".")   # on Wi-Fi a Mac calls itself mbair-wifi.home, hc knows mbair.home
+HOST = re.sub(r"^([^.]+?)(-wifi)?(\.home)?$", r"\1.home", socket.gethostname())   # "f3a" and "mbair-wifi.home" are f3a.home and mbair.home to hc
 ME = os.environ.get("HC_TERMINAL_ID")
 MAX_OPEN = 3            # Mike, 2026-12-19: normally one worker, three at most
 PICKUP = 90             # seconds a worker has to read its brief
