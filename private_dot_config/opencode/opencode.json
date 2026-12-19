@@ -3,6 +3,10 @@
   "model": "ollama/kimi-k3.1-pro:cloud",
   "small_model": "ollama/deepseek-v4.1-flash:1214-cloud",
   "permission": "allow",
+  "agents": {
+    "explore": { "model": "ollama/deepseek-v4.1-flash:1214-cloud" },
+    "general": { "model": "ollama/deepseek-v4.1-flash:1214-cloud" }
+  },
   "provider": {
     "ollama": {
       "npm": "@ai-sdk/openai-compatible",

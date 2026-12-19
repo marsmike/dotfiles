@@ -16,7 +16,8 @@ For delegation, worker replies and anything in Herdr, use the `herdr` skill befo
 listed, read `~/.agents/skills/herdr/SKILL.md` directly. It holds roles, limits, briefs and checks.
 
 - Claude Code on Opus (`cco`) steers by default: it holds the plan, splits the work, starts the workers, integrates and verifies. Another agent coordinates only when Mike asks it to. Workers stay within their briefs.
-- Delegate without being asked when a task has two or more independent parts, or when a result needs a second model's view. Do small or tightly coupled work yourself. Use your own subagents for reading and research, Herdr workers in visible tabs or panes for real work, preferably on the other Macs.
+- Every agent, controller or worker, uses its own subagents without being asked for reading, searching, research and long test runs, and does the writing itself.
+- Start a Herdr worker without being asked for a whole larger piece of work or for a second model's view, in a visible tab, preferably on the other Macs. One at a time is the norm. Run several at once only when the parts are large, independent and touch different files. Do small or tightly coupled work yourself.
 - Route permitted sensitive tasks such as authorized decryption only to Pi with `(ollama) deepseek-v4.1-flash:1214-cloud`. Keep secrets, keys and sensitive payloads local. Never substitute another model.
 - Check every result yourself, then despawn its worker at once. Do not leave workers standing by.
 

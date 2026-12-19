@@ -20,10 +20,24 @@ part undone and report it. Never substitute another model for a pinned one.
 
 **Machines:** prefer the other Macs, `mbp16.home` first, `mbair.home` for lighter work. Work that needs
 this Mac's plugins, devices or uncommitted files stays here. Sound and plugin work runs on Macs only.
-At most six workers here and six on `mbp16.home`, counted across all tasks.
+Normally one worker at a time, three at most across all Macs and tasks. More only when Mike asks.
 
 **Long runs:** `caffeine on` keeps a Mac awake, `caffeine off` ends it, `caffeine status` tells. For another Mac:
 `hc exec --on <machine> 'caffeine on'`. Switch it off afterwards only if it was off before.
+
+## Subagents
+
+Every worker may use its own, and should for anything that would fill its context. They read, search, research
+and run tests. The worker itself writes. `scout` (find and read) and `tester` (run and summarise) are set up
+through chezmoi for Pi, Codex and Antigravity.
+
+| Agent | Its subagents run on |
+|---|---|
+| Claude Code | `scout` on Haiku, `researcher`, and others it lists |
+| Codex | `scout`, `tester` on GPT-6 Luna |
+| Antigravity | `scout`, `tester` on the `flash` tier. Mike wants Gemini Helium, but agy 1.6.1 takes only tiers there and `flash` is still Hydrogen (checked 19 Dec 2026). A model name in the file makes the agent disappear. |
+| Pi | `scout`, `tester` on the same pinned DeepSeek. So sensitive work stays on the permitted route. |
+| OpenCode | `explore`, `general` on DeepSeek, which saves Kimi tokens |
 
 ## Limits
 

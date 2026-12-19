@@ -14,7 +14,8 @@ The Homebrew `herdr` multiplexer is a different server. Don't use it.
 
 ## If you received a brief
 
-- Do only the brief. Don't start other agents or close the controller's terminal.
+- Do only the brief. Use your own subagents freely for reading, searching, research and long test runs, and
+  do the writing yourself. Don't start Herdr workers or close the controller's terminal.
 - If its premise is wrong or the real goal can't be met, stop and report BLOCKED with what you tried.
   Never solve an easier problem instead, and never weaken a test or a check to pass it.
 - Put evidence in the report file: what changed, each check with its command and exit status, what you
@@ -30,19 +31,23 @@ The Homebrew `herdr` multiplexer is a different server. Don't use it.
 | Vehicle | Take it when |
 |---|---|
 | **Yourself** | It fits this turn, is tightly coupled, or is a design decision. A brief plus a check costs more than a small edit. |
-| **Subagent** inside your own session | You need only a conclusion: reading many files, a search, research. It is invisible to Mike, can't be steered, shares your plan's quota and ends with you. |
-| **Worker in a tab** (`hc`) | The default for real work: another model, another Mac, longer than a few minutes, or something Mike may want to watch or steer. |
-| **Workers as panes in one tab** | Two to four workers on one task that Mike wants to see side by side. |
+| **Subagent** inside your own session | The first choice whenever you need only a conclusion: reading many files, a search, research, a long test run. No brief file, no messages, no cleanup. It is invisible to Mike, shares your plan's quota and ends with you. |
+| **Worker in a tab** (`hc`) | A whole larger piece of work: another model, another Mac, or something Mike may want to watch or steer. One at a time is the norm. |
+| **Workers as panes in one tab** | Two or three workers that Mike wants to see side by side. |
 | **Hidden `hc` terminal** | Builds, tests, servers. It shows under its parent in the agents list. |
 
-Subagents for reading, workers for writing. A subagent of your own model is not a second opinion.
+Subagents for reading, one writer per piece of work. A fresh subagent is a useful check on your own work, but
+for an independent opinion take another model family.
 
 ### 2. Split
 
 - One owner per file. Workers that run at the same time get disjoint files and their own worktree
   (`~/.claude/nodes/parallel-agents.md`). If two parts need the same file, run them one after the other.
 - Decide shared interfaces and open design questions yourself, before anyone starts.
-- Use as few workers as the task has independent parts. Your checking is the bottleneck, not their typing.
+- Give one worker the whole piece and let it use subagents, rather than cutting it up for several. Each extra
+  worker costs a brief, messages, a check and a merge, and agents that share a code base get in each
+  other's way (Mike, 19 Dec 2026; CooperBench, arXiv 2601.13295). Several at once only when the parts are
+  large, independent and touch different files. Otherwise one after the other.
 
 ### 3. Choose the worker and write the brief
 
