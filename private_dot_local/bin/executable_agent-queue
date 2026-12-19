@@ -83,7 +83,7 @@ Report: at most 70 lines of Markdown, in plain words:
 If the question names other points, answer those too. The one-line text of your report is your answer, not a status.
 """
 NEVER = {"gw"}         # Mike, 2026-12-19: never start anything on gw
-MAX_OPEN = 9            # Mike, 2026-12-19: spread partitions over the three other hosts, as many workers as needed
+MAX_OPEN = 18           # Mike, 2026-12-19: each of the three other hosts can run up to six agents
 PICKUP = 90             # seconds a worker has to read its brief
 QUIET = 20              # seconds a worker may sit idle without a report before that is a problem
 STALLED = 15 * 60       # seconds a working worker's screen may stay the same
