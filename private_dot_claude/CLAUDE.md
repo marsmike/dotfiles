@@ -6,6 +6,10 @@
 - When continuing earlier work, also run `agent-log resume` in the project and check the handoff against the current state.
 - After each completed change to a machine, repo or plan, run `agent-log note "outcome, where, what's left"` before replying. Keep it to one line without secrets. Sessions are logged automatically.
 
+**Important files**
+
+- Never overwrite, move or delete an important file: originals, masters, recordings, backups, NAS content, notes in the vault, secrets and anything you did not create in this task. No hook stops you, this rule does. Look at the target first, write a new file beside it, and ask Mike when only a replacement will do. Use `trash` instead of `rm`.
+
 **Worker defaults**
 
 For Herdr work, including delegation and worker replies, automatically use the `herdr` skill
