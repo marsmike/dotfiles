@@ -21,6 +21,7 @@ AI Software Enabler and Betriebsrat at BSH. Email `muemike@gmail.com`, calendar
 | `mbp16.home` | MacBook Pro 16. Secondary production machine, should have every plugin too; mainly DJing with Traktor |
 | `mbair.home` | MacBook Air |
 | `f3a.home` | Ubuntu 26.04, 24 threads, 128 GB RAM, **always on** (Mike, 19 Dec 2026): first choice for workers with code, tests, data and documents. Also runs Docker services. No `/Volumes` NAS mounts, no Nextcloud. **No audio plugins** |
+| `gw` (name in Herdr; address in `~/.ssh/config`) | Small public server, user `mike` with sudo. **Network and special tasks only, no agent workers** (Mike, 19 Dec 2026). Live traffic runs through it: ask Mike before changing services, firewall or SSH, or restarting it |
 
 **Sound work runs on the Macs only, never on the F3A.** Rendering or generating sound with
 VST3/AU plugins from Python needs macOS and the installed plugins. The host is pedalboard in

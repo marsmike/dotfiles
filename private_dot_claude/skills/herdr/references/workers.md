@@ -21,6 +21,7 @@ part undone and report it. Never substitute another model for a pinned one.
 **Machines:** prefer `f3a.home` (Ubuntu 26.04, 24 threads, 128 GB, always on) for code, tests, data and
 documents. Then `mbp16.home`, and `mbair.home` for lighter work. Sound, plugin, macOS and NAS work (`/Volumes`)
 runs on Macs only. Work that needs this machine's devices or uncommitted files stays here.
+`gw` gets no workers: use `hc exec --on gw` for network checks, and ask Mike before changing anything there.
 Normally one worker at a time, three at most across all machines and tasks. More only when Mike asks.
 
 **Long runs:** `caffeine on` keeps a Mac awake, `caffeine off` ends it, `caffeine status` tells. `f3a.home` never sleeps,
