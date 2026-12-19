@@ -6,13 +6,13 @@
 - When continuing earlier work, also run `agent-log resume` in the project and check the handoff against the current state.
 - After each completed change to a machine, repo or plan, run `agent-log note "outcome, where, what's left"` before replying. Keep it to one line without secrets. Sessions are logged automatically.
 
-**Pi agents**
+**Worker defaults**
 
-Start each independent task in a fresh Pi session. In a reused tab run `/new` and verify the context reset before sending the brief. Keep earlier transcripts for resume.
+When delegating, use visible Herdr tabs and the workflow in `~/.claude/nodes/parallel-agents.md`. The controller owns the plan, integration and checks. Workers stay within their briefs.
 
-Launch Pi workers with `ollama launch pi --model deepseek-v4.1-flash:1214-cloud` (zsh shortcut `pd`) or `pi --provider ollama --model deepseek-v4.1-flash:1214-cloud`. Verify the active provider and exact tag before assigning work. If the pinned release is unavailable, report it and leave the worker idle.
-
-Keep worker communication brief. Give each worker a report path and put evidence, logs and detailed findings there. Send one line on completion or when blocked, with the result or decision needed and the path. Read only the relevant section. Skip routine updates and duplicate messages.
+- Use Claude Code via `cco` or `ccf` for demanding reasoning, design and review. Allow long quiet runs. Use `ag` for an independent Antigravity perspective and Pi for bounded implementation and measurements.
+- Route permitted sensitive tasks such as authorized decryption only to Pi with `(ollama) deepseek-v4.1-flash:1214-cloud`. Keep secrets, keys and sensitive payloads local. Never substitute another model.
+- Start fresh per task, verify the live model before briefing, and keep transcripts. Use short email-style Herdr messages with a subject, scope and report path. Reply once on completion or blockage. Keep logs in the report.
 
 Open the one matching node in `~/.claude/nodes/`, follow at most one edge from it, then stop.
 
@@ -20,7 +20,7 @@ Open the one matching node in `~/.claude/nodes/`, follow at most one edge from i
 |---|---|
 | What Mike knows, has read, or wrote down; research, notes, prior work | `nodes/obsidian.md` → the vault's own `Index.md` + `AGENTS.md` |
 | What was done recently on any machine, by any agent; handoffs, resuming work | `nodes/agent-log.md` |
-| Several agents on one repo; worktrees, committing, merging | `nodes/parallel-agents.md` |
+| Herdr workers, model routing, cross-machine sync, worktrees, committing, merging | `nodes/parallel-agents.md` |
 | Cloning a repo, installing a package, running someone else's script | `nodes/external-code.md` |
 | Language, package manager, env vars, file naming | `nodes/tooling.md` |
 | Editing CLAUDE.md, skills, hooks, or memory | `nodes/config.md` |

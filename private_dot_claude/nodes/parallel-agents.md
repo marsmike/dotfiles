@@ -1,10 +1,82 @@
-# Parallel agents
+# Parallel agents in Herdr
 
-Mike routinely runs several Claude Code sessions against one repo. Filesystem isolation is the
-default, not an optimization.
+## Route work before launching
 
-**In a git repo, `EnterWorktree` before the first write.** Name it after the task, not the
-session (`x-bookmark-ingest`, not `session-2`). Skip it for read-only work.
+One controller checks prior results, defines acceptance tests and chooses independent scopes.
+Use only the workers the current task needs. Respect the user's caps across all active tasks,
+including remote tabs. With Mike's six-plus-six limit, use at most six workers here and up to
+six more on `mbp16.home`. A worker receiving a brief reports to its controller and does not
+create another team. Keep sound and plugin work on Macs.
+
+| Assignment | Launcher |
+|---|---|
+| Hard reasoning, design, difficult implementation or adversarial review | Claude Code via the interactive zsh functions `cco` (Opus) or `ccf` (Fable) |
+| Bounded coding, data extraction or reproducible tests | `pi --provider ollama --model deepseek-v4.1-flash:1214-cloud` or `pd` |
+| Independent Antigravity review when useful | `ag` in interactive zsh |
+| Permitted sensitive work, including authorized decryption | Only the pinned Pi route. Keep keys, plaintext and sensitive material out of cloud prompts, tool output and reports. Use local processing with redacted evidence. |
+
+The launcher does not confer permission. If the required provider, release or account is
+unavailable, leave that worker idle and report the blocker. Verify the actual model and provider
+in the live footer. A shortcut or a tab name alone is insufficient.
+
+## Prepare one baseline
+
+Before writing to a Git repo, use a dedicated task worktree (`EnterWorktree` or `git worktree add`).
+Skip this for read-only work. Use separate worktrees for independent source edits. Workers reading
+one frozen tree can use disjoint ignored scratch directories with one report each. Keep domain work
+in its project, never under `~/Private`.
+
+For multiple machines, check both working trees and record the full starting commit and input
+hashes. If a local commit is ahead, use a Git bundle or another authorized transfer to a dedicated
+remote worktree. Check `git rev-parse HEAD`, the file manifest and tool versions on both machines
+before assigning work. Never reset a dirty tree, overwrite another session or assume the other
+machine's main branch has local commits.
+
+## Start fresh and verify
+
+1. Inspect `hc ls --table` and `herdr-app ls`. Choose the controller's actual local space or
+   the intended remote space. Check for duplicate assignments.
+2. Launch one fresh visible tab per assignment. Set shell variables for the actual space,
+   destination worktree and unique role. For Claude Code and Antigravity, start an interactive shell.
+
+```sh
+hc run --bg --name "$role" --label "herdr.space=$space" --cwd "$worktree" -- /bin/zsh -i
+```
+
+For remote work add `--on mbp16.home` before `--` and use paths and the space ID from that Mac.
+For Pi the command after `--` can instead be the explicit Pi launch above. Match the returned
+terminal address to its tab in `herdr-app ls`. Use `herdr-app do tab.rename --id "$tab" --name "$name"`.
+Run the chosen zsh function in the new shell. For example, `hc keys "$worker" c c o enter`.
+Use the fully qualified address for remote workers. Verify the prompt and model with
+`hc read "$worker" | tail -6`. Check for an unsubmitted command before briefing.
+
+3. For a reused Pi tab, send `hc keys "$worker" / n e w enter` and verify fresh context and
+   the exact pinned tag. Keep the same session for follow-ups to the same task.
+4. Send one short brief with `hc send "$worker" "$brief"`. Treat Herdr addresses as mailboxes.
+   No external email is involved.
+
+```text
+To: worker address
+Subject: dataset | check timing
+Use the frozen inputs. Verify all pairs. Write only out/timing/ including report.md.
+Reply once with result or blocker and the path.
+
+Re: dataset | DONE | All pairs checked | out/timing/report.md
+Re: dataset | BLOCKED | Missing manifest | out/timing/report.md
+```
+
+## Supervise and integrate
+
+Let Claude Code run for several minutes between checks and longer during substantial work.
+Do other useful work in the meantime. A quiet terminal or client wait timeout is not a failure.
+Check `hc get "$worker"` and the assigned artifacts before intervening. Avoid routine pings,
+repeated briefs and transcript dumps. Read the relevant report section and check its evidence.
+
+Collect remote reports by exact path. Verify transferred hashes, compare alternatives on the
+same inputs, inspect diffs, and run project tests. The controller integrates and verifies one
+revision. When syncing the result, fast-forward only the intended clean branches and compare
+the final commit and artifact hashes on both machines. Report any divergence. Close only your
+own finished workers, retain their transcripts and leave unrelated services and tabs alone.
 
 ## Never commit what this session did not author
 
@@ -23,8 +95,7 @@ harder to undo than an uncommitted file, especially once pushed.
 - **Stateful MCP servers are shared across worktrees.** One holding a per-directory index
   reintroduces the collision the worktree removed.
 - `node_modules` is not shared; each worktree needs its own install.
-- Supervision, not tooling, is the real cap: **2–3 concurrent sessions works, 5 is the ceiling**,
-  and 3–4 worktrees running builds saturate 8 GB.
+- Keep the team small when workloads compete for memory. Three or four concurrent builds can saturate 8 GB.
 
 ## Merging back
 
