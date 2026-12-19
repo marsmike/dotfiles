@@ -67,7 +67,9 @@ hc run --bg --on mbp16.home --name "$name" --label herdr.space="$remote_space" -
 - Check `first_message` in the reply. `sent: false`: read the screen, clear the dialog, send the brief.
   Sent but no turn started: it may still be queued. Read the screen, and send again only when the
   brief is neither in the input line nor in the conversation. A second copy means the work is done twice.
-- A trust or sign-in question is Mike's. Never grant it: use a folder that is already trusted, decline
+- `~/Developer` is trusted for every agent on every Mac (Mike, 19 Dec 2026), set through chezmoi. If an
+  agent still asks there, run `chezmoi apply` on that Mac and start it again. For any other folder a
+  trust question is Mike's, and so is every sign-in. Never grant it: work under `~/Developer`, decline
   for this session where the agent offers that (Pi does), or ask. Read which option is highlighted
   before pressing enter. Update notes, recaps and warnings you may close with `esc`, but only while no
   turn is running: `esc` cancels it.

@@ -22,6 +22,9 @@ part undone and report it. Never substitute another model for a pinned one.
 this Mac's plugins, devices or uncommitted files stays here. Sound and plugin work runs on Macs only.
 At most six workers here and six on `mbp16.home`, counted across all tasks.
 
+**Long runs:** `caffeine on` keeps a Mac awake, `caffeine off` ends it, `caffeine status` tells. For another Mac:
+`hc exec --on <machine> 'caffeine on'`. Switch it off afterwards only if it was off before.
+
 ## Limits
 
 Run `agent-limits` before starting more than one worker, or any long one. It shows what each plan has
@@ -61,9 +64,7 @@ success, so compare the result with the goal. Ask it to argue with the premise.
   `hc`. A recap, update or hook dialog can swallow the brief. Check `hc get` first: while it is
   `working`, leave the overlay alone, because `esc` also cancels the running turn. Otherwise `esc`, then
   the resend rule in `SKILL.md`.
-- **Antigravity:** reports `blocked (auth)` for a few seconds while it signs in. A new worktree asks for trust.
-- **Claude Code:** asks for trust per repository.
-- **Pi:** asks for trust per folder on a Mac where it isn't set. Fresh context in a reused tab:
-  `hc keys <t> / n e w enter`.
+- **Antigravity:** reports `blocked (auth)` for a few seconds while it signs in.
+- **Pi:** fresh context in a reused tab: `hc keys <t> / n e w enter`.
 - **Ollama (Pi, OpenCode):** "Unauthorized" means that Mac needs `ollama signin`; "unavailable" means the
   model needs `ollama pull`. The sign-in is Mike's.

@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Trust ~/Developer for Pi on every Mac (Mike, 2026-12-19). Other entries stay as they are."""
+import json
+import os
+import sys
+
+text = sys.stdin.read()
+trust = json.loads(text) if text.strip() else {}
+trust[os.path.expanduser("~/Developer")] = True
+print(json.dumps(trust, indent=2, ensure_ascii=False))

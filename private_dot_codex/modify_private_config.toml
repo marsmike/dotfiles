@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Chezmoi modify script: pin the model and status line in ~/.codex/config.toml.
-# Everything else (plugins, MCP servers, desktop, trust, hooks state) is written
-# by the Codex app per machine and passed through untouched.
+# Trust for ~/Developer is set here too. Everything else (plugins, MCP servers, desktop,
+# other trusted folders, hooks state) is written by the Codex app per machine and
+# passed through untouched.
 #
 # Profiles live next to it as ~/.codex/<name>.config.toml (codex -p <name>),
 # managed by chezmoi as plain files. Aliases: cx, cxa, cxf, cxl in ~/.zshrc.
@@ -83,6 +84,9 @@ update_table("mcp_servers.codex-footer", {
     "command": '"python3"',
     "args": json.dumps(args, ensure_ascii=False),
 })
+
+# Mike, 2026-12-19: ~/Developer is trusted on every Mac.
+update_table(f'projects."{os.path.expanduser("~/Developer")}"', {"trust_level": '"trusted"'})
 
 if tail:
     head.append("")
