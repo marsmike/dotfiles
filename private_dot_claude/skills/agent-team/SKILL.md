@@ -58,6 +58,9 @@ for an independent opinion take another model family.
 
 ### 2. Split
 
+- **Look for what already exists before you split** (19 Dec 2026: three times the answer lay in earlier notes, our own older projects or the vendor's files, and workers had
+  puzzled for hours). 20 minutes, by subagents in parallel: our repositories and AgentLog, private notes on every machine, installed files, the web. Ask Mike what he remembers.
+  Give each worker its part of the finds with the exact path.
 - One owner per file. Workers that run at the same time get disjoint files and their own worktree
   (`~/.claude/nodes/parallel-agents.md`). If two parts need the same file, run them one after the other.
 - Decide shared interfaces and open design questions yourself, before anyone starts. Change a shared rule together with its tool and its test.
