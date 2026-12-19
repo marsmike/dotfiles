@@ -1,0 +1,693 @@
+#!/usr/bin/env python3
+"""Antigravity CLI (agy) custom status line.
+
+Reads agy's statusLine JSON payload from stdin and prints a compact,
+width-adaptive status line (two rows: identity/location, then meters):
+
+  1. model and effort
+  2. folder and git branch
+  3. context: tokens used / active auto-compaction ceiling and % of that ceiling
+  4. tokens this session: input, output, cache hit rate (from transcript.jsonl)
+  5. limits: 5-hour and weekly usage in percent, with time until reset
+
+Fast and non-blocking: zero subprocesses, zero network calls, incremental
+byte-offset caching for transcript.jsonl, and silent failure on bad input.
+"""
+
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime, timezone
+
+# Standard 16-color ANSI palette (matches Mike's Claude Code status line)
+RST = "\033[0m"
+BOLD = "\033[1m"
+RED = "\033[31m"
+GREEN = "\033[32m"
+YELLOW = "\033[33m"
+BLUE = "\033[34m"
+MAGENTA = "\033[35m"
+CYAN = "\033[36m"
+WHITE = "\033[37m"
+GRAY = "\033[90m"
+
+ANSI_RE = re.compile(r"\033\[[0-9;]*m")
+EFFORT_SUFFIX_RE = re.compile(
+    r"\s*\((?:none|low|medium|high|xhigh|max)\)\s*$", re.IGNORECASE
+)
+SAFE_CID_RE = re.compile(r"[^A-Za-z0-9_.-]+")
+
+
+def vis_len(s):
+    return len(ANSI_RE.sub("", s))
+
+
+def trunc(text, max_len):
+    if max_len <= 0:
+        return ""
+    if len(text) <= max_len:
+        return text
+    if max_len == 1:
+        return "…"
+    return text[: max_len - 1] + "…"
+
+
+def fmt_tokens(n, compact=False):
+    if n is None:
+        return ""
+    n = int(round(n))
+    if n < 0:
+        n = 0
+    if n < 1000:
+        return str(n)
+    if n < 100_000:
+        if compact:
+            return "%dk" % int(round(n / 1000.0))
+        s = "%.1fk" % (n / 1000.0)
+        return s[:-3] + "k" if s.endswith(".0k") else s
+    if n < 1_000_000:
+        return "%dk" % int(round(n / 1000.0))
+    if n < 10_000_000:
+        s = "%.1fM" % (n / 1_000_000.0)
+        return s[:-3] + "M" if s.endswith(".0M") else s
+    return "%dM" % int(round(n / 1_000_000.0))
+
+
+def fmt_pct(pct, compact=False):
+    if pct is None:
+        return ""
+    val = max(0.0, float(pct))
+    if compact or val == 0.0 or val >= 10.0:
+        return "%d%%" % int(round(val))
+    s = "%.1f%%" % val
+    return s[:-3] + "%" if s.endswith(".0%") else s
+
+
+def fmt_duration(seconds, short=False):
+    if seconds is None:
+        return ""
+    secs = int(seconds)
+    if secs <= 0:
+        return ""
+    if secs < 60:
+        return "<1m"
+    days, rem = divmod(secs, 86400)
+    hours, rem = divmod(rem, 3600)
+    mins = rem // 60
+    if days > 0:
+        if short or hours == 0:
+            return "%dd" % days
+        return "%dd%dh" % (days, hours)
+    if hours > 0:
+        if short or mins == 0:
+            return "%dh" % hours
+        return "%dh%dm" % (hours, mins)
+    return "%dm" % mins
+
+
+def parse_compact_override(raw, window_size):
+    """Parse AGY_CLI_AUTO_COMPACT_OVERRIDE (e.g. 750000, 800K, 80%, 1M)."""
+    if not raw:
+        return None
+    s = raw.strip()
+    if not s:
+        return None
+    try:
+        if s.endswith("%"):
+            pct = float(s[:-1].strip())
+            if pct > 0 and window_size and window_size > 0:
+                return int(round(window_size * pct / 100.0))
+            return None
+        mult = 1.0
+        low = s.lower()
+        if low.endswith("k"):
+            mult = 1000.0
+            s = s[:-1].strip()
+        elif low.endswith("m"):
+            mult = 1_000_000.0
+            s = s[:-1].strip()
+        val = float(s) * mult
+        if val > 0:
+            return int(round(val))
+    except ValueError:
+        return None
+    return None
+
+
+def read_git_branch(start_dir):
+    """Read current git branch directly from .git/HEAD without spawning git."""
+    if not start_dir:
+        return ""
+    cur = os.path.abspath(start_dir)
+    for _ in range(64):
+        dot_git = os.path.join(cur, ".git")
+        git_dir = None
+        if os.path.isdir(dot_git):
+            git_dir = dot_git
+        elif os.path.isfile(dot_git):
+            try:
+                with open(dot_git, "r", encoding="utf-8", errors="replace") as f:
+                    first = f.readline().strip()
+                if first.startswith("gitdir:"):
+                    target = first[7:].strip()
+                    if not os.path.isabs(target):
+                        target = os.path.normpath(os.path.join(cur, target))
+                    git_dir = target
+            except OSError:
+                return ""
+        if git_dir:
+            head_path = os.path.join(git_dir, "HEAD")
+            try:
+                with open(head_path, "r", encoding="utf-8", errors="replace") as f:
+                    head = f.readline().strip()
+            except OSError:
+                return ""
+            if head.startswith("ref: "):
+                ref = head[5:].strip()
+                if ref.startswith("refs/heads/"):
+                    return ref[11:]
+                return ref
+            if len(head) >= 7:
+                return "@" + head[:7]
+            return ""
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return ""
+
+
+def resolve_transcript_path(payload):
+    """Find the active conversation's transcript.jsonl on disk."""
+    tp = payload.get("transcript_path")
+    if isinstance(tp, str) and tp and os.path.isfile(tp):
+        return tp
+    cid = payload.get("conversation_id") or payload.get("session_id") or ""
+    if not isinstance(cid, str) or not cid:
+        return ""
+    home = os.environ.get("HOME") or os.path.expanduser("~")
+    candidates = []
+    app_data = os.environ.get("ANTIGRAVITY_APP_DATA_DIR")
+    if app_data:
+        candidates.append(
+            os.path.join(app_data, "brain", cid, ".system_generated", "logs", "transcript.jsonl")
+        )
+    for sub in ("antigravity-cli", "antigravity"):
+        candidates.append(
+            os.path.join(home, ".gemini", sub, "brain", cid, ".system_generated", "logs", "transcript.jsonl")
+        )
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return ""
+
+
+def read_session_tokens(payload):
+    """Incrementally sum session input/output/cache tokens from transcript.jsonl."""
+    path = resolve_transcript_path(payload)
+    if not path:
+        return None
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+
+    cid = payload.get("conversation_id") or payload.get("session_id") or ""
+    safe_cid = SAFE_CID_RE.sub("_", cid)[:80] if cid else ""
+    home = os.environ.get("HOME") or os.path.expanduser("~")
+    cache_root = os.environ.get("XDG_CACHE_HOME") or os.path.join(home, ".cache")
+    cache_dir = os.path.join(cache_root, "agy-statusline")
+    cache_path = os.path.join(cache_dir, "tx-%s.json" % safe_cid) if safe_cid else ""
+
+    offset = 0
+    uncached = 0
+    cache_read = 0
+    cache_create = 0
+    out_tok = 0
+    calls = 0
+
+    if cache_path:
+        try:
+            with open(cache_path, "r", encoding="utf-8") as cf:
+                cached = json.load(cf)
+            if (
+                isinstance(cached, dict)
+                and cached.get("path") == path
+                and cached.get("ino") == st.st_ino
+                and isinstance(cached.get("offset"), int)
+                and 0 <= cached["offset"] <= st.st_size
+            ):
+                offset = cached["offset"]
+                uncached = int(cached.get("uncached", 0))
+                cache_read = int(cached.get("cache_read", 0))
+                cache_create = int(cached.get("cache_create", 0))
+                out_tok = int(cached.get("out", 0))
+                calls = int(cached.get("calls", 0))
+        except Exception:
+            offset = 0
+
+    changed = False
+    if offset < st.st_size:
+        try:
+            with open(path, "rb") as tf:
+                tf.seek(offset)
+                while True:
+                    line = tf.readline()
+                    if not line:
+                        break
+                    # Do not advance past an incomplete trailing line mid-write.
+                    if not line.endswith(b"\n"):
+                        break
+                    offset += len(line)
+                    changed = True
+                    if b"PLANNER_RESPONSE" not in line:
+                        continue
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    if obj.get("type") != "PLANNER_RESPONSE":
+                        continue
+                    calls += 1
+                    uncached += int(obj.get("input_tokens") or 0)
+                    cache_read += int(obj.get("cache_read_tokens") or 0)
+                    cache_create += int(
+                        obj.get("cache_creation_tokens")
+                        or obj.get("cache_creation_input_tokens")
+                        or 0
+                    )
+                    out_tok += int(obj.get("output_tokens") or 0)
+        except OSError:
+            return None
+
+    if changed and cache_path:
+        try:
+            os.makedirs(cache_dir, exist_ok=True)
+            tmp_path = "%s.%d.tmp" % (cache_path, os.getpid())
+            state = {
+                "path": path,
+                "ino": st.st_ino,
+                "offset": offset,
+                "uncached": uncached,
+                "cache_read": cache_read,
+                "cache_create": cache_create,
+                "out": out_tok,
+                "calls": calls,
+            }
+            with open(tmp_path, "w", encoding="utf-8") as cf:
+                json.dump(state, cf)
+            os.replace(tmp_path, cache_path)
+        except OSError:
+            pass
+
+    if calls <= 0:
+        return None
+    total_in = uncached + cache_read + cache_create
+    hit_pct = (cache_read * 100.0 / total_in) if total_in > 0 else None
+    return {
+        "in": total_in,
+        "out": out_tok,
+        "hit_pct": hit_pct,
+    }
+
+
+def extract_model_effort(payload):
+    model = payload.get("model")
+    if not isinstance(model, dict):
+        return "", ""
+    name = (model.get("display_name") or model.get("id") or "").strip()
+    effort = (model.get("effort") or "").strip().lower()
+    if not name:
+        return "", effort
+    if effort:
+        # Strip duplicate parenthesized effort like "(High)" from display_name.
+        name = EFFORT_SUFFIX_RE.sub("", name).strip()
+    return name, effort
+
+
+def shorten_model_name(name):
+    for prefix in ("Gemini ", "Claude "):
+        if name.startswith(prefix) and len(name) > len(prefix):
+            return name[len(prefix) :]
+    return name
+
+
+def extract_folder_branch(payload):
+    ws = payload.get("workspace")
+    cur_dir = ""
+    if isinstance(ws, dict):
+        cur_dir = ws.get("current_dir") or ws.get("project_dir") or ""
+    if not cur_dir:
+        cur_dir = payload.get("cwd") or ""
+    folder = ""
+    if isinstance(cur_dir, str) and cur_dir:
+        norm = os.path.normpath(cur_dir)
+        home = os.path.normpath(os.environ.get("HOME") or os.path.expanduser("~"))
+        if norm == home:
+            folder = "~"
+        else:
+            folder = os.path.basename(norm) or norm
+
+    vcs = payload.get("vcs")
+    branch = ""
+    if isinstance(vcs, dict) and isinstance(vcs.get("branch"), str) and vcs.get("branch"):
+        branch = vcs["branch"].strip()
+    elif cur_dir:
+        vcs_type = vcs.get("type") if isinstance(vcs, dict) else None
+        if vcs_type in (None, "", "git"):
+            branch = read_git_branch(cur_dir)
+    return folder, branch
+
+
+def extract_context(payload):
+    cw = payload.get("context_window")
+    if not isinstance(cw, dict):
+        return None
+    used_tokens = cw.get("total_input_tokens")
+    used_pct = cw.get("used_percentage")
+    window_size = cw.get("context_window_size") or 0
+
+    if used_tokens is None and used_pct is None:
+        return None
+
+    env_ceiling = parse_compact_override(
+        os.environ.get("AGY_CLI_AUTO_COMPACT_OVERRIDE"), window_size
+    )
+    if env_ceiling and window_size and window_size > 0:
+        env_ceiling = min(env_ceiling, int(window_size))
+
+    ceiling = None
+    pct = float(used_pct) if isinstance(used_pct, (int, float)) else None
+
+    if (
+        isinstance(used_tokens, (int, float))
+        and used_tokens > 0
+        and pct is not None
+        and 0.0 < pct < 100.0
+    ):
+        # agy computes used_percentage = total_input_tokens / compact_ceiling * 100
+        # in float64, so this recovers the exact active auto-compact ceiling.
+        ceiling = int(round(used_tokens * 100.0 / pct))
+    elif env_ceiling:
+        ceiling = env_ceiling
+        if isinstance(used_tokens, (int, float)) and ceiling > 0:
+            pct = used_tokens * 100.0 / ceiling
+
+    return {
+        "used": int(used_tokens) if isinstance(used_tokens, (int, float)) else None,
+        "ceiling": ceiling,
+        "pct": pct,
+    }
+
+
+def parse_reset_seconds(bucket):
+    secs = bucket.get("reset_in_seconds")
+    if isinstance(secs, (int, float)) and secs > 0:
+        return int(secs)
+    rt = bucket.get("reset_time")
+    if isinstance(rt, str) and rt:
+        try:
+            iso = rt[:-1] + "+00:00" if rt.endswith("Z") else rt
+            dt = datetime.fromisoformat(iso)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            delta = int(dt.timestamp() - time.time())
+            return delta if delta > 0 else None
+        except Exception:
+            return None
+    return None
+
+
+def extract_limits(payload):
+    quota = payload.get("quota")
+    if not isinstance(quota, dict) or not quota:
+        return []
+    model = payload.get("model")
+    model_str = ""
+    if isinstance(model, dict):
+        model_str = (
+            (model.get("id") or "") + " " + (model.get("display_name") or "")
+        ).lower()
+    is_3p = any(k in model_str for k in ("claude", "gpt", "opus", "sonnet", "haiku"))
+    prefix = "3p" if is_3p else "gemini"
+
+    out = []
+    for label, suffix in (("5h", "5h"), ("7d", "weekly")):
+        bucket = quota.get("%s-%s" % (prefix, suffix))
+        if not isinstance(bucket, dict) or bucket.get("disabled"):
+            continue
+        rem = bucket.get("remaining_fraction")
+        if not isinstance(rem, (int, float)):
+            continue
+        used_pct = int(round(max(0.0, min(100.0, (1.0 - float(rem)) * 100.0))))
+        reset_secs = parse_reset_seconds(bucket)
+        out.append({"label": label, "used_pct": used_pct, "reset_secs": reset_secs})
+    return out
+
+
+def pct_color(pct, warn=60, crit=85):
+    if pct is None:
+        return WHITE
+    if pct >= crit:
+        return RED
+    if pct >= warn:
+        return YELLOW
+    return GREEN
+
+
+def render_model_part(name, effort, short=False):
+    if not name and not effort:
+        return ""
+    disp = shorten_model_name(name) if short else name
+    if disp and effort:
+        return "%s%s%s %s(%s%s%s)%s" % (
+            BOLD + CYAN,
+            disp,
+            RST,
+            GRAY,
+            MAGENTA,
+            effort,
+            GRAY,
+            RST,
+        )
+    if disp:
+        return "%s%s%s" % (BOLD + CYAN, disp, RST)
+    return "%s(%s)%s" % (MAGENTA, effort, RST)
+
+
+def render_loc_part(folder, branch, max_folder=None, max_branch=None):
+    f = trunc(folder, max_folder) if max_folder is not None else folder
+    b = trunc(branch, max_branch) if max_branch is not None else branch
+    if f and b:
+        return "%s%s%s %s⎇ %s%s%s" % (BLUE, f, RST, GRAY, BLUE, b, RST)
+    if f:
+        return "%s%s%s" % (BLUE, f, RST)
+    if b:
+        return "%s⎇ %s%s%s" % (GRAY, BLUE, b, RST)
+    return ""
+
+
+def build_line1(name, effort, folder, branch, max_w):
+    sep = "%s │ %s" % (GRAY, RST)
+
+    def join(m, l):
+        parts = [p for p in (m, l) if p]
+        return sep.join(parts)
+
+    # Full
+    line = join(render_model_part(name, effort, short=False), render_loc_part(folder, branch))
+    if vis_len(line) <= max_w:
+        return line
+
+    # Shorten model prefix first ("Gemini Neon" -> "Neon")
+    m_short = render_model_part(name, effort, short=True)
+    line = join(m_short, render_loc_part(folder, branch))
+    if vis_len(line) <= max_w:
+        return line
+
+    # Proportionally truncate folder and branch to fit remaining space
+    m_len = vis_len(m_short)
+    avail = max_w - (m_len + 3 if m_len else 0)
+    if avail >= 6 and (folder or branch):
+        if folder and branch:
+            # "folder ⎇ branch" has 3 chars of separator " ⎇ "
+            budget = max(4, avail - 3)
+            f_len, b_len = len(folder), len(branch)
+            if f_len + b_len > budget:
+                f_max = max(4, min(f_len, int(budget * 0.45)))
+                b_max = max(4, budget - f_max)
+                if b_max > b_len:
+                    f_max = min(f_len, budget - b_len)
+                    b_max = b_len
+                line = join(m_short, render_loc_part(folder, branch, f_max, b_max))
+                if vis_len(line) <= max_w:
+                    return line
+        elif folder:
+            line = join(m_short, render_loc_part(folder, "", avail, None))
+            if vis_len(line) <= max_w:
+                return line
+        elif branch:
+            line = join(m_short, render_loc_part("", branch, None, max(1, avail - 2)))
+            if vis_len(line) <= max_w:
+                return line
+
+    # Last resort: model only (truncated if needed)
+    if m_len <= max_w:
+        return m_short
+    plain = ("%s (%s)" % (shorten_model_name(name), effort)).strip() if effort else shorten_model_name(name)
+    return "%s%s%s" % (BOLD + CYAN, trunc(plain, max_w), RST)
+
+
+def render_context(ctx, compact=False, parens=True):
+    if not ctx:
+        return ""
+    used = ctx["used"]
+    ceiling = ctx["ceiling"]
+    pct = ctx["pct"]
+    col = pct_color(pct, warn=60, crit=85)
+    pct_s = fmt_pct(pct, compact=compact)
+    if used is not None and ceiling:
+        ratio = "%s/%s" % (fmt_tokens(used, compact=compact), fmt_tokens(ceiling, compact=compact))
+        if pct_s:
+            if parens:
+                return "%sctx %s%s %s(%s%s%s)%s" % (GRAY, col, ratio, GRAY, col, pct_s, GRAY, RST)
+            return "%sctx %s%s %s%s" % (GRAY, col, ratio, pct_s, RST)
+        return "%sctx %s%s%s" % (GRAY, col, ratio, RST)
+    if used is not None and pct_s:
+        if parens:
+            return "%sctx %s%s %s(%s%s%s)%s" % (
+                GRAY, col, fmt_tokens(used, compact=compact), GRAY, col, pct_s, GRAY, RST
+            )
+        return "%sctx %s%s %s%s" % (GRAY, col, fmt_tokens(used, compact=compact), pct_s, RST)
+    if pct_s:
+        return "%sctx %s%s%s" % (GRAY, col, pct_s, RST)
+    return ""
+
+
+def render_tokens(tok, fallback_out, style="full"):
+    """style: 'full', 'compact', 'slash', 'none'."""
+    if style == "none":
+        return ""
+    if tok:
+        compact_num = style in ("compact", "slash")
+        in_s = fmt_tokens(tok["in"], compact=compact_num)
+        out_s = fmt_tokens(tok["out"], compact=compact_num)
+        hit = tok["hit_pct"]
+        hit_s = "%d%%" % int(round(hit)) if hit is not None else ""
+        if style == "full":
+            base = "%sin %s%s %sout %s%s%s" % (GRAY, WHITE, in_s, GRAY, WHITE, out_s, RST)
+            if hit_s:
+                base += " %shit %s%s%s" % (GRAY, CYAN, hit_s, RST)
+            return base
+        if style == "compact":
+            base = "%sin %s%s %sout %s%s%s" % (GRAY, WHITE, in_s, GRAY, WHITE, out_s, RST)
+            if hit_s:
+                base += " %shit %s%s%s" % (GRAY, CYAN, hit_s, RST)
+            return base
+        if style == "slash":
+            base = "%s%s%s/%s%s%s" % (WHITE, in_s, GRAY, WHITE, out_s, RST)
+            if hit_s:
+                base += " %s%s%s" % (CYAN, hit_s, RST)
+            return base
+    elif fallback_out and fallback_out > 0:
+        out_s = fmt_tokens(fallback_out, compact=(style != "full"))
+        return "%sout %s%s%s" % (GRAY, WHITE, out_s, RST)
+    return ""
+
+
+def render_limits(limits, reset_mode="full", parens=True, inner_dot=True):
+    """reset_mode: 'full', 'short', 'none'."""
+    if not limits:
+        return ""
+    chunks = []
+    for item in limits:
+        col = pct_color(item["used_pct"], warn=70, crit=90)
+        part = "%s%s %s%d%%%s" % (GRAY, item["label"], col, item["used_pct"], RST)
+        if reset_mode != "none" and item["reset_secs"]:
+            dur = fmt_duration(item["reset_secs"], short=(reset_mode == "short"))
+            if dur:
+                if parens:
+                    part += " %s(%s)%s" % (GRAY, dur, RST)
+                else:
+                    part += " %s%s%s" % (GRAY, dur, RST)
+        chunks.append(part)
+    joiner = "%s · %s" % (GRAY, RST) if inner_dot else " "
+    return joiner.join(chunks)
+
+
+def build_line2(ctx, tok, fallback_out, limits, max_w):
+    sep = "%s │ %s" % (GRAY, RST)
+    # Progressive degradation tiers: preserve all 5 items as long as possible.
+    tiers = [
+        # Tier 0: airy, full labels & parens (fits 120 cols comfortably)
+        dict(ctx_c=False, ctx_p=True, tok="full", lim_r="full", lim_p=True, lim_d=True),
+        # Tier 1: drop parens & inner dot (fits 80 cols with ALL numbers + labels intact)
+        dict(ctx_c=False, ctx_p=False, tok="full", lim_r="full", lim_p=False, lim_d=False),
+        # Tier 2: compact token/pct rounding + short reset durations (3h, 22h)
+        dict(ctx_c=True, ctx_p=False, tok="compact", lim_r="short", lim_p=False, lim_d=False),
+        # Tier 3: slash token form + drop reset durations
+        dict(ctx_c=True, ctx_p=False, tok="slash", lim_r="none", lim_p=False, lim_d=False),
+        # Tier 4: drop session tokens to keep context + limits readable on tiny widths
+        dict(ctx_c=True, ctx_p=False, tok="none", lim_r="none", lim_p=False, lim_d=False),
+    ]
+    last = ""
+    for t in tiers:
+        parts = [
+            render_context(ctx, compact=t["ctx_c"], parens=t["ctx_p"]),
+            render_tokens(tok, fallback_out, style=t["tok"]),
+            render_limits(limits, reset_mode=t["lim_r"], parens=t["lim_p"], inner_dot=t["lim_d"]),
+        ]
+        parts = [p for p in parts if p]
+        if not parts:
+            return ""
+        line = sep.join(parts)
+        last = line
+        if vis_len(line) <= max_w:
+            return line
+    return last
+
+
+def main():
+    raw = sys.stdin.read()
+    if not raw or not raw.strip():
+        return
+    try:
+        payload = json.loads(raw)
+    except Exception:
+        return
+    if not isinstance(payload, dict):
+        return
+
+    width = payload.get("terminal_width")
+    if not isinstance(width, int) or width <= 0:
+        try:
+            width = int(os.environ.get("COLUMNS") or 120)
+        except ValueError:
+            width = 120
+    # Leave 2 columns of breathing room so the TUI never soft-wraps the line.
+    max_w = max(40, width - 2)
+
+    name, effort = extract_model_effort(payload)
+    folder, branch = extract_folder_branch(payload)
+    ctx = extract_context(payload)
+    tok = read_session_tokens(payload)
+    cw = payload.get("context_window")
+    fallback_out = cw.get("total_output_tokens") if isinstance(cw, dict) else None
+    limits = extract_limits(payload)
+
+    line1 = build_line1(name, effort, folder, branch, max_w)
+    line2 = build_line2(ctx, tok, fallback_out, limits, max_w)
+
+    lines = [l for l in (line1, line2) if l]
+    if lines:
+        sys.stdout.write("\n".join(lines) + "\n")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        # Fail quietly: never emit errors or trigger agy's consecutive-failure lockout.
+        pass

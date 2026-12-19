@@ -1,19 +1,34 @@
 #!/usr/bin/env python3
-# Chezmoi modify script: pin the default model and the permission mode in
-# ~/.gemini/antigravity-cli/settings.json (Antigravity CLI, `agy`). Everything else
-# (trustedWorkspaces, colorScheme, useG1Credits, ...) is per machine and passed through.
+# Chezmoi modify script: pin the default model, permission mode, and custom
+# statusLine in ~/.gemini/antigravity-cli/settings.json (Antigravity CLI, `agy`).
+# Everything else (trustedWorkspaces, colorScheme, useG1Credits, ...) is per
+# machine and passed through.
 #
 # Unified setup (Mike, 2026-12-14): Gemini 4 Neon at High effort -- the effort is part
 # of the model's name -- and yolo: toolPermission "always-proceed" (`Tool Permission`
 # in /config; the others are request-review and strict). The `ag` function in ~/.zshrc
 # also passes --dangerously-skip-permissions unless ~/.config/claude-permission-mode opts
 # the machine out.
+#
+# Status line (2026-12-19): ~/.local/bin/agy-statusline (managed by chezmoi).
+# Absolute path via $HOME so it works for any user path and does not rely on PATH.
+# Drop usageIndicators (its default is []) so the bottom-divider `ctx XX%` does
+# not duplicate the custom status line and `agy` does not fight chezmoi on startup
+# normalization.
 import json
+import os
 import sys
+
+HOME = os.environ.get("HOME") or os.path.expanduser("~")
+STATUSLINE_CMD = os.path.join(HOME, ".local", "bin", "agy-statusline")
 
 MANAGED = {
     "model": "Gemini 4 Neon (High)",
     "toolPermission": "always-proceed",
+    "statusLine": {
+        "type": "command",
+        "command": STATUSLINE_CMD,
+    },
 }
 
 raw = sys.stdin.read()
@@ -23,4 +38,5 @@ except json.JSONDecodeError:
     sys.stdout.write(raw)  # never clobber a file we can't parse
     sys.exit(0)
 settings.update(MANAGED)
+settings.pop("usageIndicators", None)
 sys.stdout.write(json.dumps(settings, indent=2) + "\n")
