@@ -132,6 +132,15 @@ long pause to a fresh one with the report.
 Before you finish, `agent-queue list` shows none of your tasks. Never close a worker you didn't start, and
 never restart the core or the app.
 
+**Learn while the work runs** (Mike, 19 Dec 2026: the skills are "constantly updated during your learning process. And the agents profit from it").
+In a job with many similar parts, one worker is the skill keeper. After about every four closed tasks, and at the end, it gets a round:
+
+1. It reads new reports, check reports, questions and session logs, and updates the project's own skill for that kind of work: what worked, what
+   cost time, which error a checker found and the test that would have caught it. Every rule points to its observation, disproved rules go.
+2. What concerns teamwork itself (briefs, hosts, checks, the queue) it proposes to the controller, who puts it into this skill the same day.
+3. The controller merges the skill at once and sends every running worker the two or three new lessons that help it now, with `agent-queue send`.
+4. Every new brief names the skill, and every checker tests against it. The next round looks whether the lesson really helped.
+
 **After a crash or a new session:** workers go on without you. `agent-queue list` shows what is open, `show <id>` the
 brief, reports and messages, `take <id>` makes it yours. Take only tasks whose controller is gone.
 
