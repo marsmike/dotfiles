@@ -1,7 +1,7 @@
 #!/bin/sh
 # Switch the Caffeine app, which keeps this Mac and its display awake.
-# The app has no remote control: it is active from launch (its setting "Activate when
-# starting Caffeine") until it exits. macOS's own list of sleep blockers is the proof.
+# The app has no remote control: started with CAActivateAtLaunch it is active until it
+# exits. macOS's own list of sleep blockers is the proof.
 # Another Mac: hc exec --on mbp16.home 'caffeine on'
 
 usage() { echo "usage: caffeine on|off|status" >&2; exit 2; }
@@ -29,9 +29,9 @@ case $1 in
 on)
     if ! active; then
         stop    # running but switched off in the menu bar: only a fresh start activates it
-        open -gj -a Caffeine || exit 1
+        open -gj -a Caffeine --args -CAActivateAtLaunch YES || exit 1
         wait_for active || {
-            echo "caffeine: started but not active. Turn on \"Activate when starting Caffeine\" in its settings." >&2
+            echo "caffeine: the app started but does not keep this Mac awake" >&2
             exit 1
         }
     fi
