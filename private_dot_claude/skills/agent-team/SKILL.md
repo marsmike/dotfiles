@@ -48,7 +48,7 @@ the future always distribute the work to the other 3 hosts and spawn agents as n
 |---|---|
 | **Yourself** | It fits this turn, is tightly coupled, or is a design decision. A brief plus a check costs more than a small edit. Keep planning, design, checking and merging. |
 | **Subagent** inside your own session | The first choice whenever you need only a conclusion: reading many files, a search, research, a long test run. No brief file, no messages, no cleanup. It is invisible to Mike, shares your plan's quota and ends with you. |
-| **Worker in a tab** (`hc`) | Legwork goes to a Pi worker by default: implementation to a fixed design, tests, measurements, data, documents. They are fast and cheap, and you keep your head free (Mike, 19 Dec 2026). Also for another model, another Mac, or something Mike may want to watch. As many as there are independent partitions, up to six per host. |
+| **Worker in a tab** (`hc`) | Legwork goes to a Pi worker by default: implementation to a fixed design, tests, measurements, data, documents. They are fast and cheap, and you keep your head free (Mike, 19 Dec 2026). Also for another model, another Mac, or something Mike may want to watch. As many as there are independent partitions, at most four open agents per machine. |
 | **Workers as panes in one tab** | Two or three workers that Mike wants to see side by side. |
 | **Agent council** | Rare and expensive, only with Mike's yes: which direction should a project take? Every model family answers independently. [references/council.md](references/council.md) |
 | **Hidden `hc` terminal** | Builds, tests, servers. It shows under its parent in the agents list. |

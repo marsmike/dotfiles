@@ -83,7 +83,7 @@ Report: at most 70 lines of Markdown, in plain words:
 If the question names other points, answer those too. The one-line text of your report is your answer, not a status.
 """
 NEVER = {"gw"}         # Mike, 2026-12-19: never start anything on gw
-MAX_OPEN = 18           # Mike, 2026-12-19: each of the three other hosts can run up to six agents
+MAX_PER_MAC = 4         # Mike, 2026-12-19: at most four open agents on each machine
 PICKUP = 90             # seconds a worker has to read its brief
 QUIET = 20              # seconds a worker may sit idle without a report before that is a problem
 STALLED = 15 * 60       # seconds a working worker's screen may stay the same
@@ -478,9 +478,10 @@ def c_start(a):
         die(f"the brief still has placeholders: {', '.join(left)}. Nothing was started.")
     if a.on and a.on.split("@")[-1].split(".")[0] in NEVER:
         die(f"never on {a.on} (Mike, 2026-12-19). Nothing was started.")
-    running = tasks()
-    if len(running) >= MAX_OPEN and not a.more:
-        die(f"{len(running)} tasks are open ({', '.join(t['id'] for t in running)}). Close one first, or pass --more if Mike wants it.")
+    running = [t for t in tasks() if (t.get("mac") or HOST).split(".")[0] == (a.on or HOST).split("@")[-1].split(".")[0]]
+    if len(running) >= MAX_PER_MAC and not a.more:
+        die(f"{len(running)} tasks are open on {a.on or HOST} ({', '.join(t['id'] for t in running)}), at most {MAX_PER_MAC} per machine. "
+            "Close one, take another machine, or pass --more only if Mike wants it.")
     on = ["--on", a.on] if a.on else []
     # The same folder there: the home folder is /Users/mike on a Mac and /home/mike on f3a.
     there = run([HC, "exec", *on, "sh", "-c", 'printf %s "$HOME"'])[1].strip() if a.on else ""
@@ -914,7 +915,7 @@ def main():
     for o in ("--on", "--cwd", "--name", "--space", "--tab"):
         c.add_argument(o)
     c.add_argument("--hidden", action="store_true", help="no tab in Herdr")
-    c.add_argument("--more", action="store_true", help=f"more than {MAX_OPEN} open tasks")
+    c.add_argument("--more", action="store_true", help=f"more than {MAX_PER_MAC} open tasks on one machine, only if Mike wants it")
     c.add_argument("--private", action="store_true", help="keep brief and reports out of AgentLog (sensitive work)")
     c.add_argument("--council", help=argparse.SUPPRESS)
     c.add_argument("--member", help=argparse.SUPPRESS)
