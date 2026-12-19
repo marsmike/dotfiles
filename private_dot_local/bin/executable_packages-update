@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 """packages-update: upgrade the Homebrew formulae, uv tools and bun globals on this Mac.
 
-  packages-update       upgrade everything (daily at 05:45: LaunchAgent de.objektarium.packages-update)
+  packages-update       upgrade everything (08:45, 12:45, 16:45 and 20:45:
+                        LaunchAgent de.objektarium.packages-update)
   packages-update -n    only show what is outdated
 
 Companion to agents-update, which owns the coding agents (gemini and pi are bun

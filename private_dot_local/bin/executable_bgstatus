@@ -8,7 +8,7 @@
   bgstatus run JOB    start the job now
 
 Jobs come from the dotfiles (chezmoi): dotfiles-pull and dev-sync hourly, agents-update daily
-at 05:30, and on the Macs packages-update daily at 05:45, nas-mount, ssh-keychain and
+at 05:30, and on the Macs packages-update four times a day, nas-mount, ssh-keychain and
 hc-prefer-wired. Nothing is hard-coded here: every de.objektarium.* LaunchAgent and every timer in ~/.config/systemd/user is listed.
 """
 import os
@@ -82,8 +82,11 @@ def mac_jobs():
             sched = f"every {n // 3600}h" if n % 3600 == 0 else f"every {n // 60}m"
         elif "StartCalendarInterval" in d:
             ci = d["StartCalendarInterval"]
-            ci = ci[0] if isinstance(ci, list) else ci
-            sched = f"daily {ci.get('Hour', 0):02d}:{ci.get('Minute', 0):02d}"
+            if isinstance(ci, list) and len(ci) > 1:
+                sched = f"{len(ci)}x daily"
+            else:
+                ci = ci[0] if isinstance(ci, list) else ci
+                sched = f"daily {ci.get('Hour', 0):02d}:{ci.get('Minute', 0):02d}"
         elif d.get("KeepAlive"):
             sched = "always on"
         elif d.get("WatchPaths"):
