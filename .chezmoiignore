@@ -26,6 +26,7 @@ Library/**
 .local/bin/data-check
 .local/bin/ssh-load-keys
 .local/bin/hc-prefer-wired
+.local/bin/packages-update
 {{ end }}
 
 # ~/.ssh/config comes from Nextcloud (Config/SSH/config.tmpl), not from this public repo.

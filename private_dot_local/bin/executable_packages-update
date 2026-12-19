@@ -1,0 +1,230 @@
+#!/usr/bin/python3
+"""packages-update: upgrade the Homebrew formulae, uv tools and bun globals on this Mac.
+
+  packages-update       upgrade everything (daily at 05:45: LaunchAgent de.objektarium.packages-update)
+  packages-update -n    only show what is outdated
+
+Companion to agents-update, which owns the coding agents (gemini and pi are bun
+globals too and are left to it). Whatever is installed gets upgraded; there is no list.
+
+Casks are only reported: upgrading one can ask for a password or replace an app
+that is open. Do those by hand: brew upgrade --cask
+Hold a formula back on one Mac with `brew pin NAME`.
+
+`bgstatus` shows the last run, `bgstatus log packages-update` the output.
+"""
+import fcntl
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+BUN_GLOBAL = HOME / ".bun/install/global"
+BUN_AGENTS = {"@google/gemini-cli", "@earendil-works/pi-coding-agent"}  # agents-update's
+LOCK = HOME / ".cache/packages-update.lock"
+TIMEOUT = 3600
+
+os.environ["PATH"] = ":".join([f"{HOME}/.local/bin", f"{HOME}/.bun/bin", "/opt/homebrew/bin",
+                               "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
+os.environ.update(HOMEBREW_NO_ASK="1", HOMEBREW_NO_AUTO_UPDATE="1",  # `brew update` runs once, below
+                  HOMEBREW_NO_ENV_HINTS="1", HOMEBREW_NO_COLOR="1", NO_COLOR="1")
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def run(*cmd, timeout=TIMEOUT, cwd=None):
+    """(exit code, stdout, stderr); no stdin, so a prompt can't hang the job."""
+    try:
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout, cwd=cwd)
+        return r.returncode, r.stdout, r.stderr
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, "", str(e)
+
+
+def have(tool):
+    return run("/usr/bin/which", tool)[0] == 0
+
+
+def fail_output(*texts):
+    lines = [l for t in texts for l in t.splitlines() if l.strip()]
+    for l in lines[-8:]:
+        say(f"    {l}")
+
+
+def online(wait):
+    """Right after a wake the network can take a moment."""
+    end = time.time() + wait
+    while True:
+        try:
+            socket.create_connection(("formulae.brew.sh", 443), timeout=5).close()
+            return True
+        except OSError:
+            if time.time() >= end:
+                return False
+            time.sleep(10)
+
+
+# Each inventory returns {name: (installed, latest)}, outdated packages only. None = the query failed.
+
+def brew_outdated(kind):
+    rc, out, _ = run("brew", "outdated", f"--{kind}", "--json=v2")
+    try:
+        data = json.loads(out)["formulae" if kind == "formula" else "casks"]
+    except (ValueError, KeyError):
+        return None
+    def version(p):
+        v = p["installed_versions"]
+        return v if isinstance(v, str) else v[-1]
+    return {p["name"]: (version(p), p["current_version"]) for p in data if not p.get("pinned")}
+
+
+def uv_outdated():
+    rc, out, _ = run("uv", "tool", "list", "--outdated")
+    if rc != 0:
+        return None
+    return {m[0]: (m[1], m[2]) for m in re.findall(r"^(\S+) v(\S+) \[latest: (\S+)\]", out, re.M)}
+
+
+def bun_version(pkg):
+    try:
+        return json.loads((BUN_GLOBAL / "node_modules" / pkg / "package.json").read_text())["version"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def bun_outdated():
+    try:
+        deps = json.loads((BUN_GLOBAL / "package.json").read_text()).get("dependencies", {})
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        return None
+    result = {}
+    for pkg in sorted(set(deps) - BUN_AGENTS):
+        rc, out, _ = run("bun", "pm", "view", pkg, "version", timeout=60, cwd=BUN_GLOBAL)  # needs a package.json
+        latest = out.strip()
+        if rc != 0 or not latest:
+            return None
+        if bun_version(pkg) != latest:
+            result[pkg] = (bun_version(pkg) or "missing", latest)
+    return result
+
+
+def wait_for_agents_update():
+    """Both jobs fire at once after a wake, and two `bun add -g` at a time corrupt each other's install."""
+    end = time.time() + 900
+    while run("/usr/bin/pgrep", "-f", "coding-agents.sh update")[0] == 0 and time.time() < end:
+        time.sleep(5)
+
+
+def step(name, outdated, upgrade):
+    """Upgrade one kind of package. Returns (upgraded count, failed names)."""
+    before = outdated()
+    if before is None:
+        say(f"{name}: could not list outdated packages")
+        return 0, [name]
+    if not before:
+        say(f"{name}: up to date")
+        return 0, []
+    rc, out, err = upgrade(before)
+    after = outdated()
+    if after is None:
+        say(f"{name}: could not check the result")
+        fail_output(out, err)
+        return 0, [name]
+    done = [p for p in before if p not in after]
+    for p in done:
+        say(f"{name}: {p} {before[p][0]} -> {before[p][1]}")
+    # Failed = still outdated and the command complained. Still outdated after a clean exit is
+    # held back on purpose (a version constraint); an error with nothing left is only shown.
+    left = [p for p in before if p in after]
+    for p in left:
+        say(f"{name}: {p} {after[p][0]} {'held back from' if rc == 0 else 'NOT upgraded to'} {after[p][1]}")
+    if rc != 0:
+        say(f"{name}: upgrade command exited {rc}")
+        fail_output(out, err)
+    return len(done), left if rc != 0 else []
+
+
+def upgrade_bun(pkgs):
+    wait_for_agents_update()
+    # @latest, not `bun update -g`: update never crosses a major version.
+    return run("bun", "add", "-g", *[f"{p}@latest" for p in pkgs])
+
+
+def main():
+    if sys.argv[1:] and sys.argv[1:] not in (["-n"], ["--dry-run"]):
+        print(__doc__.strip())
+        return 0 if sys.argv[1] in ("-h", "--help") else 2
+    dry = bool(sys.argv[1:])
+
+    LOCK.parent.mkdir(exist_ok=True)
+    lock = open(LOCK, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        say("another packages-update is running")
+        return 0
+
+    say(f"== {time.strftime('%F %T')} " + ("outdated packages" if dry else "updating packages"))
+    if not online(wait=0 if sys.stdout.isatty() else 300):
+        say("offline, skipped")
+        return 0
+    # Keep a Mac that woke up for this job awake until it is done.
+    subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())])
+
+    failed, counts = [], []
+    kinds = []
+    if have("brew"):
+        rc, out, err = run("brew", "update")
+        if rc != 0:
+            say("brew update FAILED")
+            fail_output(out, err)
+            failed.append("brew update")
+        kinds.append(("brew", lambda: brew_outdated("formula"), lambda _: run("brew", "upgrade", "--formula")))
+    if have("uv"):  # after brew, which upgrades uv itself
+        kinds.append(("uv", uv_outdated, lambda _: run("uv", "tool", "upgrade", "--all")))
+    if have("bun"):
+        kinds.append(("bun", bun_outdated, upgrade_bun))
+
+    for name, outdated, upgrade in kinds:
+        if dry:
+            found = outdated()
+            if found is None:
+                say(f"{name}: could not list outdated packages")
+                failed.append(name)
+            for p, (old, new) in (found or {}).items():
+                say(f"{name}: {p} {old} -> {new}")
+            continue
+        n, bad = step(name, outdated, upgrade)
+        counts.append(f"{name} {n}")
+        failed += bad
+
+    casks = (brew_outdated("cask") if have("brew") else {}) or {}
+    for p, (old, new) in casks.items():
+        say(f"cask: {p} {old} -> {new} (by hand: brew upgrade --cask {p})")
+    if dry:
+        return 1 if failed else 0
+
+    # One last line for bgstatus.
+    summary = "upgraded: " + ", ".join(counts)
+    if failed:
+        summary = f"FAILED: {', '.join(failed)}; " + summary
+    if casks:
+        summary += f"; {len(casks)} cask(s) by hand"
+    say(summary)
+    if failed and not sys.stdout.isatty():
+        run("/usr/bin/osascript", "-e",
+            'display notification "A package upgrade failed: bgstatus log packages-update" with title "packages-update"')
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

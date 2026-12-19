@@ -1,0 +1,8 @@
+#!/bin/bash
+# (Re)load the packages-update LaunchAgent whenever its plist changes.
+# plist hash: {{ include "private_Library/LaunchAgents/de.objektarium.packages-update.plist.tmpl" | sha256sum }}
+{{ if eq .chezmoi.os "darwin" -}}
+PLIST="$HOME/Library/LaunchAgents/de.objektarium.packages-update.plist"
+launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null
+launchctl bootstrap "gui/$(id -u)" "$PLIST"
+{{ end -}}
