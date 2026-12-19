@@ -305,10 +305,11 @@ function cclmf3a() {
 # Herdr status comes from ~/.config/opencode/herdr-hc/tui.js (via cli.json).
 unalias oc ock ocf ocd oclm 2>/dev/null
 function _oc() { local m="$1"; shift; OPENCODE_CONFIG_CONTENT="{\"model\":\"$m\"}" opencode "$@"; }
-function oc()   { _oc ollama/glm-5.3:cloud "$@"; }              # GLM 5.3 — default, design/general
+function oc()   { _oc ollama/deepseek-v4.1-flash:1214-cloud "$@"; }  # DeepSeek V4.1 Flash 1214 — default, same as Pi
+function ocg()  { _oc ollama/glm-5.3:cloud "$@"; }              # GLM 5.3 — design/general
 function ock()  { _oc ollama/kimi-k3:cloud "$@"; }              # Kimi K3 — second opinion, security lens
 function ocf()  { _oc ollama/glm-5.3-flash:cloud "$@"; }        # GLM 5.3 Flash — fast/cheap
-function ocd()  { _oc ollama/deepseek-v4.1-flash:cloud "$@"; }  # DeepSeek V4.1 Flash — fast, 1M ctx
+function ocd()  { oc "$@"; }                                    # DeepSeek, same as oc
 function oclm() { _oc lmstudio/qwen3.8-27b-splash "$@"; }       # fully local
 
 # Pi — config: ~/.pi/agent/{models,settings}.json
@@ -402,10 +403,10 @@ for models whose id already carries [1m], so the window survives the proxy).
   headroom stats         -> token savings so far;  headroom unwrap claude -> revert
 
 OpenCode (Ollama cloud via the local daemon; /models to switch inside):
-  oc    glm-5.3            - default, design/general
+  oc    deepseek-v4.1-flash:1214-cloud - default, same as Pi (also ocd)
+  ocg   glm-5.3            - design/general
   ock   kimi-k3            - second opinion, security lens
   ocf   glm-5.3-flash      - fast/cheap
-  ocd   deepseek-v4.1-flash - fast, 1M context
   oclm  qwen3.8-27b-splash - fully local (LM Studio)
 
 Pi:
@@ -432,7 +433,7 @@ alias cchelp='aihelp'
 function agents() {
   local -a rows=(
     '173|claude  |cc sonnet-5.5 · cco opus-5.5 · ccf fable-5.2 · cch haiku · cclm local'
-    '109|opencode|oc glm-5.3 · ock kimi-k3 · ocf glm-5.3-flash · ocd ds-v4.1-flash · oclm local'
+    '109|opencode|oc deepseek 1214 · ocg glm-5.3 · ock kimi-k3 · ocf glm-5.3-flash · oclm local'
     '150|pi      |p default · pd deepseek 1214'
     '250|codex   |cx astra-6.3 · cxa astra · cxf sol-fast · cxl luna · cxlmf3a local'
     '75|agy     |ag neon-high yolo'

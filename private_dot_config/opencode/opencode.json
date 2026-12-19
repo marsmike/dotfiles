@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "ollama/glm-5.3:cloud",
+  "model": "ollama/deepseek-v4.1-flash:1214-cloud",
   "small_model": "ollama/glm-5.3-flash:cloud",
   "permission": "allow",
   "provider": {
@@ -38,8 +38,8 @@
             "output": 65536
           }
         },
-        "deepseek-v4.1-flash:cloud": {
-          "name": "DeepSeek V4.1 Flash (cloud)",
+        "deepseek-v4.1-flash:1214-cloud": {
+          "name": "DeepSeek V4.1 Flash 1214 (cloud)",
           "tool_call": true,
           "reasoning": true,
           "limit": {
