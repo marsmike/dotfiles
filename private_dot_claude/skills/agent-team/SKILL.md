@@ -29,13 +29,26 @@ never ours.
 
 ## If you are coordinating
 
+**Stay free. Never be the bottleneck** (Mike, 19 Dec 2026: "You see what happens if you do the work: We are stalling. In
+the future always distribute the work to the other 3 hosts and spawn agents as needed. And partition the work.")
+
+- Your own chat plans, writes briefs, checks, merges and talks to Mike. It runs nothing that takes longer than about a minute:
+  no exports, no full test suites, no scans of a NAS or a library, no ssh loops. Such a run is a task with its own worker, also when it
+  is your own check: give the check script to a fresh worker who didn't write the code.
+- Cut the work into **partitions** before you start: by format, synth, folder, module or range of files, each with its own input list,
+  output folder, worktree and branch. Fix the shared interface first, then start all partitions that don't need each other.
+- Spread them over the three other hosts and keep all of them busy: `f3a.home` (24 threads, data, code, statistics), `mbp16.home`, `mbp14.home`
+  (plugins, macOS, NAS). Copy inputs to f3a when the work needs no plugin. The steering Mac runs no workers.
+- As soon as a worker is done, check its result shortly and start the next partition on that host. Have the next two briefs ready.
+- Long jobs are written so they can be split and resumed: a list of inputs, shards, one result file per shard, progress in a file.
+
 ### 1. Choose the vehicle
 
 | Vehicle | Take it when |
 |---|---|
 | **Yourself** | It fits this turn, is tightly coupled, or is a design decision. A brief plus a check costs more than a small edit. Keep planning, design, checking and merging. |
 | **Subagent** inside your own session | The first choice whenever you need only a conclusion: reading many files, a search, research, a long test run. No brief file, no messages, no cleanup. It is invisible to Mike, shares your plan's quota and ends with you. |
-| **Worker in a tab** (`hc`) | Legwork goes to a Pi worker by default: implementation to a fixed design, tests, measurements, data, documents. They are fast and cheap, and you keep your head free (Mike, 19 Dec 2026). Also for another model, another Mac, or something Mike may want to watch. Up to three at once. |
+| **Worker in a tab** (`hc`) | Legwork goes to a Pi worker by default: implementation to a fixed design, tests, measurements, data, documents. They are fast and cheap, and you keep your head free (Mike, 19 Dec 2026). Also for another model, another Mac, or something Mike may want to watch. As many as there are independent partitions, usually one to three per host. |
 | **Workers as panes in one tab** | Two or three workers that Mike wants to see side by side. |
 | **Agent council** | Rare and expensive, only with Mike's yes: which direction should a project take? Every model family answers independently. [references/council.md](references/council.md) |
 | **Hidden `hc` terminal** | Builds, tests, servers. It shows under its parent in the agents list. |
@@ -50,8 +63,8 @@ for an independent opinion take another model family.
 - Decide shared interfaces and open design questions yourself, before anyone starts.
 - Give one worker the whole piece and let it use subagents, rather than cutting it up for several. Each extra
   worker costs a brief, messages, a check and a merge, and agents that share a code base get in each
-  other's way (Mike, 19 Dec 2026; CooperBench, arXiv 2601.13295). Several at once only when the parts are
-  independent and touch different files, three at most. Otherwise one after the other.
+  other's way (Mike, 19 Dec 2026; CooperBench, arXiv 2601.13295). Several at once whenever the parts are
+  independent and touch different files. Otherwise one after the other.
 
 ### 3. Choose the worker and write the brief
 

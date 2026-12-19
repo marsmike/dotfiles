@@ -23,7 +23,8 @@ documents. Then `mbp16.home`, and `mbair.home` for lighter work. Sound, plugin, 
 runs on Macs only. Work that needs this machine's devices or uncommitted files stays here.
 Never start a worker, agent or other program on `gw` (Mike, 19 Dec 2026), `agent-queue` refuses it. Single network
 checks with `hc exec --on gw` are fine. Ask Mike before changing anything there.
-Three workers at most across all machines and tasks, each with independent work. More only when Mike asks. One plugin worker per Mac.
+As many workers as there are independent partitions, usually one to three per host, spread over the three hosts that don't steer (Mike, 19 Dec 2026).
+`agent-queue` stops at nine open tasks. One plugin worker per Mac, and one writer per worktree.
 
 **Long runs:** `caffeine on` keeps a Mac awake, `caffeine off` ends it, `caffeine status` tells. `f3a.home` never sleeps,
 leave it on there. For another Mac:
