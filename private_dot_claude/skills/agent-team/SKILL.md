@@ -118,6 +118,8 @@ shell allows. Keep one running while tasks are open. Nobody types into your chat
 
 - `agent-queue send <id> "..."` answers a question or corrects the course. A busy worker isn't interrupted: it reads
   the message at its next check, at the latest before it can report. An idle one is woken.
+- A message reopens a delivered task. Don't send a worker that has finished a mere "more follows later": it has nothing to do, stops, and the
+  monitor reports "stopped without a report" (20 Dec 2026). Write when the work is there.
 - Change the plan? Tell the worker or close its task yourself, so it doesn't build on old instructions.
 - Never use `hc send` to a working agent. If it must stop now: `hc interrupt <worker>`, then `agent-queue send`.
 - A message that changes the work and stays unread for 10 minutes: `hc interrupt`, then `agent-queue send`. The queue watches every worker's memory: at 80 %
