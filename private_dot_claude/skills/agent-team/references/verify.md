@@ -36,6 +36,8 @@ report path. **Two rounds at most.** If it still isn't right, fix it yourself or
 
 - Quiet but `working`: leave it. Compaction and long tests take minutes. The health check
   reports a stall, see step 5 of `SKILL.md`.
+- "Stalled" with an unchanged screen: look at its processes first. High CPU means it is computing, so leave it, unless one long
+  foreground calculation holds up everything else: then `hc interrupt` and have it run in the background with a log.
 - Looping, or asking what the brief answers: `hc interrupt <t>`, one precise correction. If that fails,
   start a fresh worker with a better brief. The brief is the usual culprit.
 - Exited: read its branch and report first. Work may be finished or half committed.
@@ -43,7 +45,8 @@ report path. **Two rounds at most.** If it still isn't right, fix it yourself or
 
 ## Integrate
 
-One branch at a time, then run the project's checks, then take the next. The controller alone merges,
+One branch at a time, then run the project's checks, then take the next. A conflict goes to the branch's author while its
+context is warm: it merges the main line into its branch, keeps both sides and runs the tests. The controller alone merges,
 pushes and publishes. Fix small things yourself instead of starting another round. Remove the
 worktrees, branches and processes you and your workers created, on every Mac involved.
 

@@ -40,5 +40,7 @@ Drop lines that don't apply. Templates already carry the general worker rules, s
 - **For a review:** pin the commit range, name noise to ignore, and ask for blocking defects (wrong
   result, data loss, security, with a failing case) apart from advice. Don't hand over your own verdict. Reviewers other than
   `verifier` need the last line spelled out: `VERDICT APPROVE` or `VERDICT FIX`.
+- **A review with one point that has to wait:** ask for the finished points as PARTLY at once. On 20 Dec 2026 a checker held finished
+  findings back for ten minutes because of one open point, while the repairs could have started.
 - **For an opinion:** give the question and sources, not your conclusion.
 - **For several workers:** shared facts go into one file that all of them read, so they can't drift apart.
