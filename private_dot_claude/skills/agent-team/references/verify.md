@@ -27,6 +27,10 @@ or security, changes many files, or when you are unsure. Always a fresh session 
 It ends with `VERDICT APPROVE` or `VERDICT FIX`. Judge its findings before passing them on: reviewers
 also invent problems. Small, well-tested changes don't need one.
 
+**Results are read-only before a checker starts.** On 20 Dec 2026 a checker's faulty awk line, run inside the finished dataset folder, overwrote 20 of
+its files, although the brief said to change nothing. Take away write permission (`chmod -R a-w`), keep a copy of the small overview files elsewhere, and have
+the checker work from its own folder.
+
 ## Rework
 
 Send concrete findings to the same worker while its context is warm, otherwise to a fresh one with the
