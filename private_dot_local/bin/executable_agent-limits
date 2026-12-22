@@ -86,7 +86,7 @@ def span(seconds):
 
 rows, missing = [], []
 for agent, workers, read in (
-    ("claude", "opus-worker", claude),
+    ("claude", "opus-worker, sonnet-worker", claude),
     ("codex", "astra-worker", codex),
     ("agy", "antigravity, verifier", agy),
     ("ollama", "pi-worker, second-opinion", ollama),

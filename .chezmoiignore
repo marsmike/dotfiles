@@ -50,4 +50,12 @@ tests/**
 .agents/skills/agent-team
 .agents/skills/agent-team/**
 .local/bin/agent-queue
+.local/lib/herdr-agent-team
+.local/lib/herdr-agent-team/**
+.claude/rules/herdr-models.md
+.gemini/config/rules/herdr-models.md
+.codex/agents/code_reader.toml
+.claude/rules/herdr-subagents.md
+.gemini/config/rules/herdr-subagents.md
+.config/herdr-core/templates/sonnet-worker.md
 {{ end }}
