@@ -1,4 +1,4 @@
-# astra on the priority tier (2x speed, more usage)
+# Legacy profile name. Keep the same model and effort at Standard speed.
 model = "gpt-6.3-astra"
 model_reasoning_effort = "medium"
-service_tier = "fast"
+service_tier = "default"

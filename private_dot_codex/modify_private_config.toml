@@ -15,9 +15,10 @@ import sys
 # yolo -- no approval prompts, no sandbox -- like the Claude and Antigravity defaults.
 MANAGED = {
     "model": '"gpt-6.3-astra"',
-    # 872k is the largest window Codex offers for these models (default 272k); compact at 750k.
+    # 872k is the largest window Codex offers for these models (default 272k); compact at 400k.
     "model_context_window": "872000",
-    "model_auto_compact_token_limit": "750000",
+    "model_auto_compact_token_limit": "400000",
+    "service_tier": '"default"',
     "model_reasoning_effort": '"high"',
     "plan_mode_reasoning_effort": '"high"',
     "approval_policy": '"never"',
@@ -67,6 +68,9 @@ def update_table(name, values):
         end += 1
     tail[start + 1:start + 1] = [f"{k} = {v}" for k, v in values.items()]
 
+
+# Keep new turns on Standard even if a previous session chose Fast.
+update_table("features", {"fast_mode": "false", "ultrafast_mode": "false"})
 
 # Codex may save the picker selection as a subtable or as an inline value.
 provider = {"server": '"codex-footer"', "tool": '"statusline"'}

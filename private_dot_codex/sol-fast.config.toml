@@ -1,4 +1,4 @@
-# priority tier, 1.5x speed
+# Legacy profile name. Keep the same model and effort at Standard speed.
 model = "gpt-6-sol"
 model_reasoning_effort = "medium"
-service_tier = "fast"
+service_tier = "default"
