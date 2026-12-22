@@ -295,7 +295,7 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "sheet-tabs"
+            "mod": "sheet-tabs-host"
           },
           "size": {
             "px": 46
