@@ -6,3 +6,5 @@
 .cclm-f3a.env
 .lmstudio.env
 .codex/qwen4-f3a.config.toml
+.codex/astra-fast.config.toml
+.codex/sol-fast.config.toml
