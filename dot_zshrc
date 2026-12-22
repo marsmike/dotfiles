@@ -204,7 +204,7 @@ function _claude_perm_flags() {
 # Models are pinned to explicit versioned ids on purpose. The bare `opus` /
 # `sonnet` aliases have repeatedly lagged a generation behind during staged
 # rollouts, and a --model flag here overrides ANTHROPIC_DEFAULT_*_MODEL from
-# ~/.env anyway. Bump by hand each release; last bumped 2026-09-29 (Sonnet 5.5).
+# ~/.env anyway. Bump by hand each release; last bumped 2026-12-22 (Opus 5.6, Sonnet 5.6).
 #
 # Runs in the current checkout by default; -wt opts into worktree isolation
 # (see ~/.claude/nodes/parallel-agents.md):
@@ -231,9 +231,9 @@ function _cc() {
 
   local -a model_flag
   [[ -n "$model" ]] && model_flag=(--model "$model")
-  # Medium effort everywhere (Mike, 2026-12-19). Comes before the caller's own arguments, so
-  # `cco --effort high` still wins for one session.
-  model_flag+=(--effort medium)
+  # High effort everywhere (Mike, 2026-12-22). Comes before the caller's own arguments, so
+  # `cco --effort medium` still wins for one session.
+  model_flag+=(--effort high)
 
   # -hr routes through `headroom wrap claude` instead of bare `claude`. Only
   # pass headroom's --1m when the model id itself already carries [1m] —
@@ -265,8 +265,8 @@ function _cc() {
 # Functions, not aliases: Herdr's agent menu (~/.config/herdr-app/programs.json)
 # launches these by name and does not expand aliases.
 unalias cc cco ccf 2>/dev/null
-function cc()  { _cc "claude-sonnet-5-5[1m]" "$@"; }   # Sonnet 5.5, 1M context — everyday driver
-function cco() { _cc "claude-opus-5-5[1m]" "$@"; }     # Opus 5.5, 1M context — heavier reasoning
+function cc()  { _cc "claude-sonnet-5-6[1m]" "$@"; }   # Sonnet 5.6, 1M context — everyday driver
+function cco() { _cc "claude-opus-5-6[1m]" "$@"; }     # Opus 5.6, 1M context — heavier reasoning
 function ccf() { _cc "claude-fable-5-2[1m]" "$@"; }    # Fable 5.2 — thinking always on, most capable
 
 # Claude Code OAuth token created by `claude setup-token`, stored in Keychain.
@@ -358,10 +358,10 @@ export PATH="$BUN_INSTALL/bin:$PATH"
 function aihelp() {
   cat <<'EOF'
 Claude Code (model versions pinned explicitly — bump them at each release):
-  cc    sonnet-5.5 1M (skip perms)         - default everyday driver
-  cco   opus-5.5   1M (skip perms)         - heavier reasoning
+  cc    sonnet-5.6 1M (skip perms)         - default everyday driver
+  cco   opus-5.6   1M (skip perms)         - heavier reasoning
 
-cc/cco/ccf start at medium effort; `cco --effort high` raises it for one session.
+cc/cco/ccf start at high effort; `cco --effort medium` lowers it for one session.
 
 All of the above run in the current checkout by default; -wt for isolation:
   <cmd>                  -> current checkout, on the branch that is out
@@ -372,7 +372,7 @@ All of the above run in the current checkout by default; -wt for isolation:
 cc/cco/ccf also take -hr: launch through the local
 headroom compression proxy instead of bare claude (adds --1m automatically
 for models whose id already carries [1m], so the window survives the proxy).
-  cco -hr                -> opus-5.5, 1M, through headroom
+  cco -hr                -> opus-5.6, 1M, through headroom
   headroom stats         -> token savings so far;  headroom unwrap claude -> revert
 
 OpenCode (Ollama cloud; /models to switch inside):
@@ -396,7 +396,7 @@ EOF
 # greeting and on demand via `agents` / `ai`; `aihelp` has the full reference.
 function agents() {
   local -a rows=(
-    '173|claude  |cc sonnet-5.5 · cco opus-5.5 · ccf fable-5.2'
+    '173|claude  |cc sonnet-5.6 · cco opus-5.6 · ccf fable-5.2'
     '109|opencode|oc kimi-k3.1-pro'
     '150|pi      |pd deepseek 1214'
     '250|codex   |cx astra-6.3'
