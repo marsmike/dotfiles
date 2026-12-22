@@ -42,3 +42,12 @@ Library/**
 # Tests of the scripts in this repo, not files for the home folder
 tests
 tests/**
+
+# Offline or missing private repo access: retry on the next run. Other dotfiles still apply.
+{{ if ne (output "sh" (joinPath .chezmoi.sourceDir ".chezmoitemplates/agent-team.sh") "--ready") "ready" }}
+.claude/skills/agent-team
+.claude/skills/agent-team/**
+.agents/skills/agent-team
+.agents/skills/agent-team/**
+.local/bin/agent-queue
+{{ end }}
