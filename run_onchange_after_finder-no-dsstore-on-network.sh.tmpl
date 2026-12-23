@@ -1,5 +1,6 @@
 #!/bin/bash
-# No .DS_Store files on SMB shares (NAS DIVA).
+# No .DS_Store files on SMB shares (NAS DIVA) and on USB drives and cards (MPC drives, SD cards).
 {{ if eq .chezmoi.os "darwin" -}}
 defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
+defaults write com.apple.desktopservices DSDontWriteUSBStores -bool true
 {{ end -}}
