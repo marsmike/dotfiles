@@ -1,9 +1,9 @@
 ---
 name: tester
 description: Runs tests, builds or long commands and returns only what failed and why. Use when the output would be long.
-# Antigravity takes tiers here, no model names. flash is Gemini Hydrogen today (agy 1.6.1) and should become
-# its successor Helium, the subagent model Mike wants (2026-12-19). A model name makes the agent disappear.
-model: flash
+# No model line on purpose (agy 1.6.4, 2026-12-24): only then does a request for "Gemini Helium (High)" in the
+# call work. A tier here overrides it silently, a model name makes the agent disappear. Without a request the child
+# runs on the parent's model. Evidence: research/child-models.md in herdr-agent-team.
 tools:
   - read_file
   - run_command

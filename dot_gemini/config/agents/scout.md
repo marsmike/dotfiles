@@ -1,9 +1,9 @@
 ---
 name: scout
 description: Reads and searches for you and returns only the answer. Use for questions that take more than about five files or searches, so that your own context stays small.
-# Antigravity takes tiers here, no model names. flash is Gemini Hydrogen today (agy 1.6.1) and should become
-# its successor Helium, the subagent model Mike wants (2026-12-19). A model name makes the agent disappear.
-model: flash
+# No model line on purpose (agy 1.6.4, 2026-12-24): only then does a request for "Gemini Helium (High)" in the
+# call work. A tier here overrides it silently, a model name makes the agent disappear. Without a request the child
+# runs on the parent's model. Evidence: research/child-models.md in herdr-agent-team.
 tools:
   - read_file
   - run_command
