@@ -1,7 +1,7 @@
 #!/bin/sh
 # Render one file from the tested release. Bump this pin only after pushing it.
 set -eu
-revision=7ca7ce047720de04c386f93289ece346dfe92ac6
+revision=082219c8d844d36d12b7ae5925fac6ed5d98a0e3
 url=https://github.com/marsmike/herdr-agent-team.git
 cache=${XDG_CACHE_HOME:-"$HOME/.cache"}/chezmoi/agent-team.git
 umask 077
