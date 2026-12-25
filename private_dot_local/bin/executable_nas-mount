@@ -4,7 +4,15 @@
 Run by the launchd agent de.objektarium.nas-mount at login, on every
 network change and every 5 minutes. Uses the Keychain entry for
 DIVA._smb._tcp.local (via Finder's "mount volume"), so no password here.
-Away from home the NAS is unreachable and the script exits quietly.
+Away from home the Bonjour name does not resolve and the script exits quietly.
+
+On the road, with Tailscale connected (the F3A routes the home LAN):
+
+  nas-mount --remote    mount the same shares through diva.home
+
+That is a command and not automatic on purpose, so that Finder and background
+jobs do not use the NAS over a mobile connection. macOS asks for the password
+the first time, because the Keychain entry belongs to the Bonjour name.
 """
 import os
 import socket
@@ -14,6 +22,7 @@ import time
 
 SERVER = "DIVA._smb._tcp.local"   # must match the Keychain entry
 PROBE_HOST = "diva.local"
+REMOTE_SERVER = "diva.home"       # Unbound at home, Tailscale split DNS on the road
 USER = "mike"
 # Mike = home share. personal_folder is retired (25.11.2026), not mounted.
 SHARES = ["Mike", "Media", "Downloads", "Developer"]
@@ -31,39 +40,96 @@ def reachable(host: str, port: int = 445, timeout: float = 2.0) -> bool:
         return False
 
 
-def mounted_shares() -> set:
+def mounted_shares() -> dict:
+    """The NAS shares that are mounted, under either server name: share -> path."""
     out = subprocess.run(["/sbin/mount", "-t", "smbfs"], capture_output=True, text=True).stdout
-    shares = set()
+    prefixes = tuple(f"//{USER}@{server}/".lower() for server in (SERVER, REMOTE_SERVER))
+    shares = {}
     for line in out.splitlines():
-        src = line.split(" on ", 1)[0]
-        if src.lower().startswith(f"//{USER}@{SERVER}/".lower()):
-            shares.add(src.rsplit("/", 1)[1])
+        src, _, rest = line.partition(" on ")
+        if src.lower().startswith(prefixes):
+            shares[src.rsplit("/", 1)[1]] = rest.rsplit(" (", 1)[0]
     return shares
 
 
-def mount(share: str) -> None:
-    url = f"smb://{USER}@{SERVER}/{share}"
-    r = subprocess.run(["/usr/bin/osascript", "-e", f'mount volume "{url}"'],
-                       capture_output=True, text=True, timeout=60)
+def answers(path: str, timeout: float = 8.0) -> bool:
+    """Whether a mount still works; a dead one blocks, so ask in a child process."""
+    child = subprocess.Popen(["/bin/ls", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        return child.wait(timeout=timeout) == 0
+    except subprocess.TimeoutExpired:
+        child.kill()  # not waited for: it may hang in the kernel
+        return False
+
+
+def unmount(share: str, path: str) -> bool:
+    """Unmount a dead share, never by force: open files stay the owner's decision."""
+    try:
+        r = subprocess.run(["/usr/sbin/diskutil", "unmount", path],
+                           capture_output=True, text=True, timeout=30)
+        if r.returncode == 0:
+            log(f"unmounted {share}, it no longer answered")
+            return True
+        reason = (r.stderr or r.stdout).strip()
+    except subprocess.TimeoutExpired:
+        reason = "timed out"
+    log(f"FAILED {share}: the old mount no longer answers and cannot be unmounted ({reason})")
+    return False
+
+
+def mount(share: str, server: str = SERVER, timeout: float = 60) -> bool:
+    url = f"smb://{USER}@{server}/{share}"
+    try:
+        r = subprocess.run(["/usr/bin/osascript", "-e", f'mount volume "{url}"'],
+                           capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        log(f"FAILED {share}: timed out")
+        return False
     if r.returncode == 0:
         log(f"mounted {share}")
-    else:
-        log(f"FAILED {share}: {r.stderr.strip()}")
+        return True
+    log(f"FAILED {share}: {r.stderr.strip()}")
+    return False
 
 
-def main() -> int:
-    if not reachable(PROBE_HOST):
-        return 0  # not at home: nothing to do
-    have = mounted_shares()
-    for share in SHARES:
-        if share not in have:
-            mount(share)
+def wanted(have) -> list:
+    shares = [share for share in SHARES if share not in have]
     # Libraries: the NAS share "Data" takes the name /Volumes/Data only when
     # no local disk is called "Data" (travel mode, see data-mode).
     if "Data" not in have and not os.path.exists("/Volumes/Data"):
-        mount("Data")
+        shares.append("Data")
+    return shares
+
+
+def remote() -> int:
+    if not reachable(REMOTE_SERVER, timeout=6.0):
+        log(f"{REMOTE_SERVER} does not answer: is Tailscale connected, and the F3A up?")
+        return 1
+    have = mounted_shares()
+    ok = True
+    for share, path in list(have.items()):
+        if not answers(path):
+            if unmount(share, path):
+                del have[share]
+            else:
+                ok = False
+    for share in wanted(have):
+        # Time to type the password; stop at the first failure instead of asking five times.
+        if not mount(share, REMOTE_SERVER, timeout=180):
+            return 1
+    return 0 if ok else 1
+
+
+def main(argv: list) -> int:
+    if argv not in ([], ["--remote"]):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    if not reachable(PROBE_HOST):
+        return remote() if argv else 0  # not at home: nothing to do unless asked
+    for share in wanted(mounted_shares()):
+        mount(share)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
