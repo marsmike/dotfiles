@@ -9,7 +9,7 @@ import { localName, hostReady } from "./host.js"
 
 export default class SheetSide extends View {
   init(_props, cx) {
-    hostReady.then(() => cx.notify());
+    cx.spawn(async (cx) => { await hostReady; cx.notify(); });
     const options = props();
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
     this.part = options?.part ?? "spaces";

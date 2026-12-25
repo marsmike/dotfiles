@@ -20,7 +20,7 @@ def replace_once(before, after):
 
 text = 'import { hostBadge, hostReady } from "./host.js";\n' + text
 init = "  init() {" if "  init() {" in text else "  init(_props, cx) {"
-replace_once(init, "  init(_props, cx) {\n    hostReady.then(() => cx.notify());")
+replace_once(init, "  init(_props, cx) {\n    cx.spawn(async (cx) => { await hostReady; cx.notify(); });")
 icon = "        .when(Boolean(program?.icon), el =>"
 replace_once(icon, "        .child(hostBadge(space?.machine, squeeze))\n" + icon)
 if "renderMenu(t)" in text:
